@@ -96,6 +96,56 @@ describe("financial statement (Charges & Produits) builder", () => {
     expect(normalizeIncomeSourceLabel("Red Bull — Mécénat / Sponsoring (Prévisionnel Bilan Financier)")).toBe(
       "Red Bull"
     );
+    expect(normalizeIncomeSourceLabel("BDE")).toBe("BDE");
+    expect(normalizeIncomeSourceLabel("BDE Virement 2023")).toBe("BDE");
+    expect(normalizeIncomeSourceLabel("BDE INSA Rouen — Virement Mai 2024")).toBe("BDE");
+    expect(normalizeIncomeSourceLabel("Subvention BDE 2026")).toBe("BDE");
+
+    // Bank reconciliation comments mentioning Creactifs must not push a BDE/INSA entry out of Aides obtenues.
+    expect(
+      classifyIncomeGroup({
+        category: "insa",
+        title: "BDE",
+        comment: "RelevedeCompte [2023] M1 (+7,045 - 5625 Creactifs1 - 20 Don Maxime): BDE, Creactifs."
+      })
+    ).toBe("aides");
+  });
+
+  it("bundles all BDE tranches into a single Aides obtenues row even when comments reference other events", () => {
+    const stmt = buildFinancialStatement({
+      seasonName: "Saison 2026",
+      startDate: "2021-12-01",
+      deadlineDate: "2027-08-31",
+      openingBalanceCents: 0,
+      spendings: [],
+      provisionalSpendings: [],
+      entries: [
+        { category: "insa", status: "confirmed", title: "BDE", effectiveAmountCents: 75_000 },
+        { category: "insa", status: "confirmed", title: "BDE", effectiveAmountCents: 139_260 },
+        {
+          category: "insa",
+          status: "confirmed",
+          title: "BDE Virement 2023",
+          comment: "Bank deposit split with Creactifs1 and Don Maxime",
+          effectiveAmountCents: 140_000
+        },
+        {
+          category: "insa",
+          status: "confirmed",
+          title: "BDE INSA Rouen — Virement Mai 2024",
+          effectiveAmountCents: 150_000
+        },
+        { category: "insa", status: "confirmed", title: "Subvention BDE 2026", effectiveAmountCents: 243_000 },
+        { category: "partnership", status: "confirmed", title: "Concours Créactifs", effectiveAmountCents: 750_000 }
+      ],
+      locale: "fr"
+    });
+
+    const aidesBde = stmt.rightRows.filter(r => r.groupId === "aides" && r.label === "BDE");
+    const nonAidesBde = stmt.rightRows.filter(r => r.groupId !== "aides" && r.label === "BDE");
+    expect(aidesBde).toHaveLength(1);
+    expect(aidesBde[0].totalCents).toBe(747_260);
+    expect(nonAidesBde).toHaveLength(0);
   });
 
   it("reconciles totals across all Charges & Produits rows, aligns left/right row counts, and supports confirmed-only mode", () => {

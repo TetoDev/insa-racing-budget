@@ -124,19 +124,24 @@ export function classifyIncomeGroup(input: {
   title: string;
   comment?: string | null;
 }): IncomeGroupId {
-  const hay = `${input.title} ${input.comment ?? ""}`;
-  if (CONTEST_RE.test(hay)) return "concours";
-  if (SPONSOR_TITLE_RE.test(hay)) return "sponsoring";
+  // Prioritize the entry's own title & category so cross-reference notes in comments (e.g. mixed deposits) never hijack the group.
+  if (CONTEST_RE.test(input.title)) return "concours";
+  if (SPONSOR_TITLE_RE.test(input.title)) return "sponsoring";
+  if (GRANT_TITLE_RE.test(input.title)) return "aides";
+
   if (input.category === "sponsorship" || input.category === "partnership") return "sponsoring";
-  if (input.category === "fsdie" || input.category === "insa" || GRANT_TITLE_RE.test(hay)) {
-    return "aides";
-  }
+  if (input.category === "fsdie" || input.category === "insa") return "aides";
+
+  const comment = input.comment ?? "";
+  if (CONTEST_RE.test(comment)) return "concours";
+  if (SPONSOR_TITLE_RE.test(comment)) return "sponsoring";
+  if (GRANT_TITLE_RE.test(comment)) return "aides";
   return "propre";
 }
 
 /**
  * Extracts a concise external-facing source label so multi-tranche grants/sales
- * (e.g. multiple CROUS or Apport Pulls deposits) roll up cleanly onto single lines.
+ * (e.g. multiple BDE, CROUS, or Apport Pulls deposits) roll up cleanly onto single lines.
  */
 export function normalizeIncomeSourceLabel(rawTitle: string): string {
   const cleaned = rawTitle
@@ -147,7 +152,12 @@ export function normalizeIncomeSourceLabel(rawTitle: string): string {
 
   if (/^crous\b/i.test(cleaned)) return "CROUS";
   if (/^fsdie\s*insa\b/i.test(cleaned)) return "FSDIE INSA";
-  if (/^bde\s+insa\b/i.test(cleaned)) return "BDE";
+  if (
+    /^bde\b/i.test(cleaned) ||
+    /\b(subvention|virement|aide|apport|financement)\s+bde\b/i.test(cleaned)
+  ) {
+    return "BDE";
+  }
   if (/^apport\s*pulls\b/i.test(cleaned)) return "Apport Pulls";
   if (/^cotisations?\b/i.test(cleaned)) return "Cotisations";
   if (/^fondation\s*insa\b/i.test(cleaned)) return "Levée des fonds Fondation INSA";
