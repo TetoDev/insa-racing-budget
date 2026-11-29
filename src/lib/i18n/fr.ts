@@ -546,6 +546,97 @@ export const fr: TranslationDict = {
     markBoughtOrInvoiceBtn: "Marquer acheté / Gérer",
     manageInvoiceBtn: "Gérer / Facturer"
   },
+  kanban: {
+    viewToggleAria: "Changer le mode d'affichage",
+    listViewBtn: "Liste",
+    kanbanViewBtn: "Kanban",
+    boardHint:
+      "Glissez une carte vers une colonne suivante valide (ou cliquez sur Déplacer) pour examiner, choisir une option, marquer acheté ou déposer une facture.",
+    ordersBoardHint:
+      "Glissez un article vers Achetées / Commandées après achat, ou cliquez sur Déplacer pour facturer directement.",
+    showSpendingsToggle: (n: number) => `Afficher Dépenses finales (${n})`,
+    showArchivedToggle: (n: number) => `Afficher Archivées (${n})`,
+    columnCommittedPrefix: "Total :",
+    columnEstimatePrefix: "Est. min. :",
+    dropHerePrompt: "Déposer ici pour déplacer",
+    emptyColumn: "Aucune demande à cette étape.",
+    moveCardBtn: "Déplacer",
+    openDetailLink: "Détails",
+    columns: {
+      pending_review: "En attente d'examen",
+      counter_proposed: "Contre-proposition",
+      option_selection: "Sélection d'option",
+      approved_to_buy: "Approuvées (À acheter)",
+      order: "Achetées / Commandées",
+      spending: "Dépenses finales",
+      archived: "Archivées"
+    },
+    moveActionLabel: (action): string => {
+      switch (action) {
+        case "approver_approve":
+          return "Sélection d'option";
+        case "approver_counter_propose":
+          return "Contre-proposer";
+        case "approver_deny":
+          return "Refuser & Archiver";
+        case "requestor_withdraw":
+          return "Retirer";
+        case "requestor_accept_counter":
+          return "Accepter contre-prop.";
+        case "requestor_counter_argue":
+          return "Contre-argumenter";
+        case "requestor_deny_counter":
+          return "Décliner & Archiver";
+        case "approver_select_option":
+          return "Choisir l'option (À acheter)";
+        case "approver_deny_stage2":
+          return "Refuser & Archiver";
+        case "approver_mark_bought":
+          return "Marquer acheté / commandé";
+        case "approver_upload_invoice":
+          return "Facturer (Dépense)";
+        case "approver_cancel_order":
+          return "Annuler & Archiver";
+        default:
+          return action;
+      }
+    },
+    modal: {
+      approveTitle: "Approuver vers l'Étape 2 (Choix d'option)",
+      approveSubtitle:
+        "Ajoutez une note validant l'étape 1 afin de pouvoir sélectionner une option d'achat.",
+      counterTitle: "Envoyer une contre-proposition",
+      counterSubtitle:
+        "Précisez les ajustements ou conditions demandés au demandeur.",
+      denyTitle: "Refuser & Archiver la demande",
+      denySubtitle: "Indiquez la raison du refus de cette demande d'achat.",
+      withdrawTitle: "Retirer la demande (avant examen)",
+      withdrawSubtitle: "Archivez cette demande avec un motif optionnel.",
+      acceptCounterTitle: "Accepter la contre-proposition",
+      acceptCounterSubtitle:
+        "Confirmez l'acceptation pour passer au choix d'option (Étape 2).",
+      counterArgueTitle: "Envoyer un contre-argument",
+      counterArgueSubtitle:
+        "Expliquez votre contre-argument pour renvoyer la demande en examen.",
+      denyCounterTitle: "Décliner la contre-proposition",
+      denyCounterSubtitle: "Refusez et clôturez cette demande d'achat.",
+      selectOptionTitle: "Confirmer l'option d'achat (À acheter)",
+      selectOptionSubtitle:
+        "Choisissez l'option fournisseur approuvée. La demande passe en Approuvée (À acheter) en attendant l'achat.",
+      denyStage2Title: "Refuser à la sélection d'option",
+      denyStage2Subtitle: "Expliquez pourquoi aucune des options proposées n'est retenue.",
+      cancelOrderSubtitle:
+        "Annulez cet achat prévisionnel et retirez son montant des dépenses prévisionnelles.",
+      genericTitle: "Changer l'étape de la demande",
+      optionRequiredErr: "Veuillez d'abord sélectionner une option d'achat.",
+      noOptionsAvailable: "Aucune option d'achat disponible sur cette demande.",
+      commentRequiredLabel: "Commentaire / Motif (requis)",
+      commentOptionalLabel: "Commentaire / Note (optionnel)",
+      commentRequiredPlaceholder: "Saisissez le commentaire ou motif obligatoire...",
+      commentOptionalPlaceholder: "Note ou référence optionnelle...",
+      failedGenericErr: "Impossible de changer le statut de la demande."
+    }
+  },
   spendings: {
     pageTitle: "Dépenses finales",
     heading: "Toutes les dépenses finales",

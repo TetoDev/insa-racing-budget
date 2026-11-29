@@ -9,6 +9,8 @@ import type {
   UserRole,
   UserStatus
 } from "~/lib/constants";
+import type { KanbanColumnId } from "~/lib/kanban";
+import type { RequestTransitionAction } from "~/lib/workflow";
 
 export const en = {
   appName: "INSA Racing Achats",
@@ -555,6 +557,97 @@ export const en = {
     noMatchPrefix: "No active orders match",
     markBoughtOrInvoiceBtn: "Mark Bought / Manage",
     manageInvoiceBtn: "Manage / Invoice"
+  },
+  kanban: {
+    viewToggleAria: "Switch display mode",
+    listViewBtn: "List",
+    kanbanViewBtn: "Kanban",
+    boardHint:
+      "Drag a card to a valid next stage (or click Move) to advance approvals, choose an option, mark bought, or upload an invoice.",
+    ordersBoardHint:
+      "Drag items from To Buy to Bought / Ordered once purchased, or use Move to upload an invoice directly.",
+    showSpendingsToggle: (n: number) => `Show Final Spendings (${n})`,
+    showArchivedToggle: (n: number) => `Show Archived (${n})`,
+    columnCommittedPrefix: "Total:",
+    columnEstimatePrefix: "Min est.:",
+    dropHerePrompt: "Drop here to move",
+    emptyColumn: "No requests in this stage.",
+    moveCardBtn: "Move",
+    openDetailLink: "Details",
+    columns: {
+      pending_review: "Pending Review",
+      counter_proposed: "Counter-Proposed",
+      option_selection: "Option Selection",
+      approved_to_buy: "Approved (To Buy)",
+      order: "Bought / Ordered",
+      spending: "Final Spendings",
+      archived: "Archived"
+    } satisfies Record<KanbanColumnId, string>,
+    moveActionLabel: (action: RequestTransitionAction): string => {
+      switch (action) {
+        case "approver_approve":
+          return "Option Selection";
+        case "approver_counter_propose":
+          return "Counter-Propose";
+        case "approver_deny":
+          return "Deny & Archive";
+        case "requestor_withdraw":
+          return "Withdraw";
+        case "requestor_accept_counter":
+          return "Accept Counter";
+        case "requestor_counter_argue":
+          return "Counter-Argue";
+        case "requestor_deny_counter":
+          return "Decline & Archive";
+        case "approver_select_option":
+          return "Choose Option (To Buy)";
+        case "approver_deny_stage2":
+          return "Deny & Archive";
+        case "approver_mark_bought":
+          return "Mark Bought / Ordered";
+        case "approver_upload_invoice":
+          return "Upload Invoice (Spending)";
+        case "approver_cancel_order":
+          return "Cancel & Archive";
+        default:
+          return action;
+      }
+    },
+    modal: {
+      approveTitle: "Approve to Stage 2 (Option Selection)",
+      approveSubtitle:
+        "Add a review note confirming Stage 1 approval so an option can be selected next.",
+      counterTitle: "Send Counter-Proposition",
+      counterSubtitle:
+        "Explain proposed adjustments or constraints for the requestor to review.",
+      denyTitle: "Deny & Archive Request",
+      denySubtitle: "Explain why this purchase request is declined.",
+      withdrawTitle: "Withdraw Unreviewed Request",
+      withdrawSubtitle: "Archive this unreviewed request with an optional explanation.",
+      acceptCounterTitle: "Accept Counter-Proposition",
+      acceptCounterSubtitle:
+        "Confirm acceptance to advance the request to Stage 2 option selection.",
+      counterArgueTitle: "Send Counter-Argument",
+      counterArgueSubtitle:
+        "Provide your counter-argument to send this request back to Pending Review.",
+      denyCounterTitle: "Decline Counter-Proposition",
+      denyCounterSubtitle: "Decline and close this purchase request.",
+      selectOptionTitle: "Confirm Buying Option (Approved to Buy)",
+      selectOptionSubtitle:
+        "Choose which supplier option to approve. The request moves to Approved (To Buy) until ordered.",
+      denyStage2Title: "Deny Request at Option Selection",
+      denyStage2Subtitle: "Explain why none of the proposed options can be approved.",
+      cancelOrderSubtitle:
+        "Cancel this provisional item and remove its amount from Provisional Spendings.",
+      genericTitle: "Update Request Stage",
+      optionRequiredErr: "Please select one buying option first.",
+      noOptionsAvailable: "No buying options found on this request.",
+      commentRequiredLabel: "Comment / Reason (required)",
+      commentOptionalLabel: "Comment / Note (optional)",
+      commentRequiredPlaceholder: "Enter required comment or justification...",
+      commentOptionalPlaceholder: "Optional note or reference...",
+      failedGenericErr: "Failed to transition request status."
+    }
   },
   spendings: {
     pageTitle: "Final Spendings",

@@ -1,19 +1,33 @@
 import { Title } from "@solidjs/meta";
-import { A, createAsync } from "@solidjs/router";
+import { A, createAsync, useSearchParams } from "@solidjs/router";
 import { ArrowRight, Package } from "lucide-solid";
 import { For, Show, Suspense, createMemo, createSignal } from "solid-js";
 import { useApp, useI18n } from "~/components/AppContext";
 import { DepartmentBadge, RequestStatusBadge } from "~/components/Badges";
+import { KanbanBoard, ViewModeToggle } from "~/components/KanbanBoard";
+import {
+  KanbanTransitionModal,
+  type KanbanBoardItem,
+  type KanbanTransitionTarget
+} from "~/components/KanbanTransitionModal";
 import { SearchInputBar } from "~/components/SearchInputBar";
 import { filterBudgetItemsByQuery } from "~/lib/budget-analytics";
 import { formatDate, formatEur } from "~/lib/format";
+import { ORDERS_KANBAN_COLUMNS } from "~/lib/kanban";
 import { queryBudgetSnapshot } from "~/server/rpc";
 
 export default function OrdersPage() {
   const app = useApp();
   const { locale, t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = createSignal("");
   const [purchaseFilter, setPurchaseFilter] = createSignal<"all" | "approved_to_buy" | "order">("all");
+  const [transitionTarget, setTransitionTarget] = createSignal<KanbanTransitionTarget | null>(null);
+
+  const viewMode = (): "list" | "kanban" =>
+    searchParams.view === "kanban" ? "kanban" : "list";
+  const setViewMode = (mode: "list" | "kanban") =>
+    setSearchParams({ view: mode === "kanban" ? "kanban" : undefined }, { replace: true });
 
   const snapshot = createAsync(async () => {
     const sid = app.selectedSeasonId();
@@ -37,16 +51,53 @@ export default function OrdersPage() {
     filteredOrders().reduce((sum, ord) => sum + ord.provisionalTotalCents, 0)
   );
 
+  const kanbanOrders = createMemo<KanbanBoardItem[]>(() => {
+    const data = activeSnapshot();
+    if (!data) return [];
+    return filterBudgetItemsByQuery(data.provisionalSpendings, search()).map(ord => ({
+      id: ord.id,
+      requestCode: ord.requestCode,
+      title: ord.title,
+      department: ord.department,
+      carSystem: ord.carSystem,
+      quantity: 1,
+      status: ord.status,
+      creatorId: null,
+      creatorName: ord.creatorName,
+      creatorTitle: "",
+      creatorAvatarId: null,
+      hasApproverResponse: true,
+      optionCount: 1,
+      minPriceCents: ord.basePriceCents,
+      maxPriceCents: ord.basePriceCents,
+      selectedOptionId: null,
+      selectedOptionLabel: ord.chosenOptionLabel,
+      selectedOptionPriceCents: ord.basePriceCents,
+      shippingCents: ord.shippingCents,
+      importFeeCents: ord.importFeeCents,
+      effectiveTotalCents: ord.provisionalTotalCents,
+      photoCount: 0,
+      docCount: ord.attachments.length,
+      firstPhotoId: null,
+      dateIso: ord.actualOrderedAt ?? ord.orderedAt,
+      actualOrderedAt: ord.actualOrderedAt,
+      options: []
+    }));
+  });
+
   return (
     <div class="space-y-5">
       <Title>{t().orders.pageTitle} — {t().appName}</Title>
 
       <div class="space-y-4">
-        <div>
-          <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{t().orders.heading}</h1>
-          <p class="text-sm text-slate-500 dark:text-slate-400">
-            {t().orders.subtitle}
-          </p>
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{t().orders.heading}</h1>
+            <p class="text-sm text-slate-500 dark:text-slate-400">
+              {t().orders.subtitle}
+            </p>
+          </div>
+          <ViewModeToggle mode={viewMode()} onChange={setViewMode} />
         </div>
 
         <Suspense>
@@ -99,6 +150,32 @@ export default function OrdersPage() {
           }
         >
         {data => (
+          <Show
+            when={viewMode() === "list"}
+            fallback={
+              <div class="space-y-4">
+                <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <SearchInputBar
+                    value={search()}
+                    onInput={setSearch}
+                    placeholder={t().orders.searchPlaceholder}
+                    class="w-full sm:max-w-md"
+                  />
+                  <span class="text-xs text-slate-500 dark:text-slate-400">
+                    {t().kanban.ordersBoardHint}
+                  </span>
+                </div>
+                <KanbanBoard
+                  columns={ORDERS_KANBAN_COLUMNS}
+                  items={kanbanOrders()}
+                  seasonActive={!app.isViewingArchived()}
+                  onSelectTransition={setTransitionTarget}
+                  columnLabel={col => t().kanban.columns[col]}
+                  ordersMode
+                />
+              </div>
+            }
+          >
           <Show
             when={data().provisionalSpendings.length > 0}
             fallback={
@@ -287,9 +364,17 @@ export default function OrdersPage() {
               </div>
             </div>
           </Show>
+          </Show>
           )}
         </Show>
       </Suspense>
+
+      <KanbanTransitionModal
+        target={transitionTarget()}
+        onClose={() => setTransitionTarget(null)}
+        onCompleted={() => {}}
+        columnLabel={col => t().kanban.columns[col]}
+      />
     </div>
   );
 }

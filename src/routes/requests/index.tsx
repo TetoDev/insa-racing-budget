@@ -1,23 +1,42 @@
 import { Title } from "@solidjs/meta";
-import { A, createAsync } from "@solidjs/router";
+import { A, createAsync, useSearchParams } from "@solidjs/router";
 import { FileText, Image as ImageIcon, PlusCircle } from "lucide-solid";
 import { For, Show, Suspense, createMemo, createSignal } from "solid-js";
 import { useApp, useI18n } from "~/components/AppContext";
 import { DepartmentBadge, RequestStatusBadge, UserAvatar } from "~/components/Badges";
+import { KanbanBoard, ViewModeToggle } from "~/components/KanbanBoard";
+import {
+  KanbanTransitionModal,
+  type KanbanBoardItem,
+  type KanbanTransitionTarget
+} from "~/components/KanbanTransitionModal";
 import { SearchInputBar } from "~/components/SearchInputBar";
 import { filterRequestsByQuery } from "~/lib/budget-analytics";
 import { DEPARTMENTS, type DepartmentId, type RequestStatus } from "~/lib/constants";
 import { formatDate, formatEur } from "~/lib/format";
 import { getDepartmentLabel } from "~/lib/i18n";
+import {
+  ACTIVE_KANBAN_COLUMNS,
+  type KanbanColumnId
+} from "~/lib/kanban";
 import { canCreateRequest } from "~/lib/permissions";
 import { queryRequestsList } from "~/server/rpc";
 
 export default function RequestsListPage() {
   const app = useApp();
   const { locale, t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [status, setStatus] = createSignal<RequestStatus | "all" | "archived">("all");
   const [department, setDepartment] = createSignal<DepartmentId | "all">("all");
   const [search, setSearch] = createSignal("");
+  const [showSpendingsCol, setShowSpendingsCol] = createSignal(false);
+  const [showArchivedCol, setShowArchivedCol] = createSignal(false);
+  const [transitionTarget, setTransitionTarget] = createSignal<KanbanTransitionTarget | null>(null);
+
+  const viewMode = (): "list" | "kanban" =>
+    searchParams.view === "kanban" ? "kanban" : "list";
+  const setViewMode = (mode: "list" | "kanban") =>
+    setSearchParams({ view: mode === "kanban" ? "kanban" : undefined }, { replace: true });
 
   const statusFilters = (): Array<{
     value: RequestStatus | "all" | "archived";
@@ -55,6 +74,68 @@ export default function RequestsListPage() {
     });
   });
 
+  const filteredForKanban = createMemo(() => {
+    const rows = allRequests();
+    if (!rows) return [];
+    return filterRequestsByQuery(rows, {
+      status: "all",
+      department: department(),
+      query: search()
+    });
+  });
+
+  const kanbanSpendingsCount = createMemo(
+    () => filteredForKanban().filter(r => r.status === "spending").length
+  );
+  const kanbanArchivedCount = createMemo(
+    () =>
+      filteredForKanban().filter(
+        r =>
+          r.status === "denied_archived" ||
+          r.status === "withdrawn_archived" ||
+          r.status === "order_cancelled_archived"
+      ).length
+  );
+
+  const kanbanColumns = createMemo<KanbanColumnId[]>(() => {
+    const cols: KanbanColumnId[] = [...ACTIVE_KANBAN_COLUMNS];
+    if (showSpendingsCol()) cols.push("spending");
+    if (showArchivedCol()) cols.push("archived");
+    return cols;
+  });
+
+  const kanbanItems = createMemo<KanbanBoardItem[]>(() =>
+    filteredForKanban().map(req => ({
+      id: req.id,
+      requestCode: req.requestCode,
+      title: req.title,
+      department: req.department,
+      carSystem: req.carSystem,
+      quantity: req.quantity,
+      status: req.status,
+      creatorId: req.creatorId,
+      creatorName: req.creatorName,
+      creatorTitle: req.creatorTitle,
+      creatorAvatarId: req.creatorAvatarId,
+      hasApproverResponse: req.hasApproverResponse,
+      optionCount: req.optionCount,
+      minPriceCents: req.minPriceCents,
+      maxPriceCents: req.maxPriceCents,
+      selectedOptionId: req.selectedOptionId,
+      selectedOptionLabel: req.selectedOptionLabel,
+      selectedOptionPriceCents: req.selectedOptionPriceCents,
+      shippingCents: req.shippingCents,
+      importFeeCents: req.importFeeCents,
+      effectiveTotalCents: req.effectiveTotalCents,
+      photoCount: req.photoCount,
+      docCount: req.docCount,
+      firstPhotoId: req.firstPhotoId,
+      dateIso: req.invoicedAt ?? req.orderedAt ?? req.createdAt,
+      actualOrderedAt: req.orderedAt,
+      options: req.options
+    }))
+  );
+
   return (
     <div class="space-y-5">
       <Title>{t().requests.listPageTitle} — {t().appName}</Title>
@@ -67,36 +148,72 @@ export default function RequestsListPage() {
           </p>
         </div>
 
-        <Show when={canCreateRequest(app.user()?.role) && !app.isViewingArchived()}>
-          <A
-            href="/requests/new"
-            class="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
-          >
-            <PlusCircle class="h-4 w-4" />
-            {t().requests.newRequestBtn}
-          </A>
-        </Show>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <ViewModeToggle mode={viewMode()} onChange={setViewMode} />
+          <Show when={canCreateRequest(app.user()?.role) && !app.isViewingArchived()}>
+            <A
+              href="/requests/new"
+              class="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+            >
+              <PlusCircle class="h-4 w-4" />
+              {t().requests.newRequestBtn}
+            </A>
+          </Show>
+        </div>
       </div>
 
       {/* Filters */}
       <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs space-y-3">
-        <div class="flex flex-wrap gap-1.5">
-          <For each={statusFilters()}>
-            {tab => (
-              <button
-                type="button"
-                onClick={() => setStatus(tab.value)}
-                class={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  status() === tab.value
-                    ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-                }`}
-              >
-                {tab.label}
-              </button>
-            )}
-          </For>
-        </div>
+        <Show
+          when={viewMode() === "list"}
+          fallback={
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-xs text-slate-500 dark:text-slate-400">
+                {t().kanban.boardHint}
+              </p>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    data-testid="kanban-toggle-spendings"
+                    checked={showSpendingsCol()}
+                    onChange={e => setShowSpendingsCol(e.currentTarget.checked)}
+                    class="h-3.5 w-3.5 accent-emerald-600"
+                  />
+                  <span>{t().kanban.showSpendingsToggle(kanbanSpendingsCount())}</span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    data-testid="kanban-toggle-archived"
+                    checked={showArchivedCol()}
+                    onChange={e => setShowArchivedCol(e.currentTarget.checked)}
+                    class="h-3.5 w-3.5 accent-slate-600"
+                  />
+                  <span>{t().kanban.showArchivedToggle(kanbanArchivedCount())}</span>
+                </label>
+              </div>
+            </div>
+          }
+        >
+          <div class="flex flex-wrap gap-1.5">
+            <For each={statusFilters()}>
+              {tab => (
+                <button
+                  type="button"
+                  onClick={() => setStatus(tab.value)}
+                  class={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    status() === tab.value
+                      ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )}
+            </For>
+          </div>
+        </Show>
 
         <div class="grid sm:grid-cols-3 gap-3">
           <SearchInputBar
@@ -140,8 +257,20 @@ export default function RequestsListPage() {
           }
         >
           <Show
-            when={filteredRequests().length > 0}
+            when={viewMode() === "list"}
             fallback={
+              <KanbanBoard
+                columns={kanbanColumns()}
+                items={kanbanItems()}
+                seasonActive={!app.isViewingArchived()}
+                onSelectTransition={setTransitionTarget}
+                columnLabel={col => t().kanban.columns[col]}
+              />
+            }
+          >
+            <Show
+              when={filteredRequests().length > 0}
+              fallback={
               <div class="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-12 text-center space-y-3">
                 <p class="text-sm font-medium text-slate-600 dark:text-slate-400">{t().requests.emptyMatch}</p>
                 <div class="flex flex-wrap items-center justify-center gap-2">
@@ -269,9 +398,17 @@ export default function RequestsListPage() {
                 )}
               </For>
             </div>
+            </Show>
           </Show>
         </Show>
       </Suspense>
+
+      <KanbanTransitionModal
+        target={transitionTarget()}
+        onClose={() => setTransitionTarget(null)}
+        onCompleted={() => {}}
+        columnLabel={col => t().kanban.columns[col]}
+      />
     </div>
   );
 }

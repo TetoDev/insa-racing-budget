@@ -375,19 +375,30 @@ export async function listPurchaseRequests(params: {
       optionCount: opts.length,
       minPriceCents,
       maxPriceCents,
+      selectedOptionId: request.selectedOptionId,
+      selectedOptionLabel: opts.find(o => o.id === request.selectedOptionId)?.label ?? null,
       selectedOptionPriceCents: request.selectedOptionPriceCents,
       shippingCents: request.shippingCents,
       importFeeCents: request.importFeeCents,
       finalAmountCents: request.finalAmountCents,
       effectiveTotalCents,
       photoCount: atts.filter(a => a.kind === "photo").length,
-      docCount: atts.filter(a => a.kind === "document").length,
+      docCount: atts.filter(a => a.kind === "document" || a.kind === "fee_proof").length,
       invoiceAttachmentId: atts.find(a => a.kind === "invoice")?.id ?? null,
       firstPhotoId: atts.find(a => a.kind === "photo")?.id ?? null,
       createdAt: request.createdAt.toISOString(),
       updatedAt: request.updatedAt.toISOString(),
       orderedAt: request.orderedAt ? request.orderedAt.toISOString() : null,
-      invoicedAt: request.invoicedAt ? request.invoicedAt.toISOString() : null
+      invoicedAt: request.invoicedAt ? request.invoicedAt.toISOString() : null,
+      options: opts.map(o => ({
+        id: o.id,
+        label: o.label,
+        unitPriceCents: o.unitPriceCents,
+        priceCents: o.priceCents,
+        drawbacks: o.drawbacks,
+        notes: o.notes,
+        productUrl: o.productUrl
+      }))
     };
   });
 }
