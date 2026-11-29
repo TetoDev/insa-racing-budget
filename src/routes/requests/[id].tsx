@@ -428,69 +428,6 @@ export default function RequestDetailPage() {
                       <span class="text-xs text-slate-400 dark:text-slate-500">· {d().seasonName}</span>
                     </div>
 
-                    {/* Visual 5-Step Lifecycle Progress */}
-                    <Show
-                      when={!d().status.endsWith("_archived")}
-                      fallback={
-                        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">
-                          {t().requestDetail.archivedNote(
-                            d().status === "denied_archived"
-                              ? "denied"
-                              : d().status === "withdrawn_archived"
-                                ? "withdrawn"
-                                : "order cancelled"
-                          )}
-                        </div>
-                      }
-                    >
-                      {(() => {
-                        const stageIdx = () =>
-                          d().status === "pending_review" || d().status === "counter_proposed"
-                            ? 1
-                            : d().status === "option_selection"
-                              ? 2
-                              : d().status === "approved_to_buy"
-                                ? 3
-                                : d().status === "order"
-                                  ? 4
-                                  : 5;
-                        const steps = () => [
-                          { n: 1, label: t().requestDetail.steps.review },
-                          { n: 2, label: t().requestDetail.steps.selection },
-                          { n: 3, label: t().requestDetail.steps.approvedToBuy },
-                          { n: 4, label: t().requestDetail.steps.order },
-                          { n: 5, label: t().requestDetail.steps.spending }
-                        ];
-                        return (
-                          <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 pt-1">
-                            <For each={steps()}>
-                              {st => {
-                                const state = () =>
-                                  stageIdx() > st.n
-                                    ? "done"
-                                    : stageIdx() === st.n
-                                      ? "current"
-                                      : "todo";
-                                return (
-                                  <div
-                                    class={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold border ${
-                                      state() === "done"
-                                        ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                        : state() === "current"
-                                          ? "border-slate-900 bg-slate-900 text-white dark:border-red-500 dark:bg-red-600/20 dark:text-white"
-                                          : "border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-500"
-                                    }`}
-                                  >
-                                    {st.label}
-                                  </div>
-                                );
-                              }}
-                            </For>
-                          </div>
-                        );
-                      })()}
-                    </Show>
-
                     <h1 class="text-2xl font-extrabold text-slate-900 dark:text-slate-100">{d().title}</h1>
 
                     <div class="flex flex-wrap items-center gap-2">
@@ -565,6 +502,69 @@ export default function RequestDetailPage() {
                     </Show>
                   </div>
                 </div>
+
+                {/* Visual 5-Step Lifecycle Progress (full card width) */}
+                <Show
+                  when={!d().status.endsWith("_archived")}
+                  fallback={
+                    <div class="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      {t().requestDetail.archivedNote(
+                        d().status === "denied_archived"
+                          ? "denied"
+                          : d().status === "withdrawn_archived"
+                            ? "withdrawn"
+                            : "order cancelled"
+                      )}
+                    </div>
+                  }
+                >
+                  {(() => {
+                    const stageIdx = () =>
+                      d().status === "pending_review" || d().status === "counter_proposed"
+                        ? 1
+                        : d().status === "option_selection"
+                          ? 2
+                          : d().status === "approved_to_buy"
+                            ? 3
+                            : d().status === "order"
+                              ? 4
+                              : 5;
+                    const steps = () => [
+                      { n: 1, label: t().requestDetail.steps.review },
+                      { n: 2, label: t().requestDetail.steps.selection },
+                      { n: 3, label: t().requestDetail.steps.approvedToBuy },
+                      { n: 4, label: t().requestDetail.steps.order },
+                      { n: 5, label: t().requestDetail.steps.spending }
+                    ];
+                    return (
+                      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                        <For each={steps()}>
+                          {st => {
+                            const state = () =>
+                              stageIdx() > st.n
+                                ? "done"
+                                : stageIdx() === st.n
+                                  ? "current"
+                                  : "todo";
+                            return (
+                              <div
+                                class={`rounded-lg px-3 py-2 text-xs font-semibold border ${
+                                  state() === "done"
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/80 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                    : state() === "current"
+                                      ? "border-slate-900 bg-slate-900 text-white dark:border-red-500 dark:bg-red-600/20 dark:text-white"
+                                      : "border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-500"
+                                }`}
+                              >
+                                {st.label}
+                              </div>
+                            );
+                          }}
+                        </For>
+                      </div>
+                    );
+                  })()}
+                </Show>
 
                 <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 p-4">
                   <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5">

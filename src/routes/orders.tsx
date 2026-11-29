@@ -41,7 +41,7 @@ export default function OrdersPage() {
     <div class="space-y-5">
       <Title>{t().orders.pageTitle} — {t().appName}</Title>
 
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="space-y-4">
         <div>
           <h1 class="text-2xl font-bold text-slate-900 dark:text-slate-100">{t().orders.heading}</h1>
           <p class="text-sm text-slate-500 dark:text-slate-400">
@@ -52,28 +52,28 @@ export default function OrdersPage() {
         <Suspense>
           <Show when={activeSnapshot()}>
             {data => (
-              <div class="flex flex-wrap items-stretch gap-2.5">
-                <div class="rounded-xl border border-violet-200 dark:border-violet-900/70 bg-violet-50 dark:bg-violet-950/50 px-3.5 py-2 text-right">
-                  <div class="text-[10px] font-semibold uppercase text-violet-700 dark:text-violet-400">
+              <div class="grid gap-3 sm:grid-cols-3">
+                <div class="rounded-xl border border-violet-200 dark:border-violet-900/70 bg-violet-50 dark:bg-violet-950/50 px-4 py-3">
+                  <div class="text-[11px] font-semibold uppercase text-violet-700 dark:text-violet-400">
                     {t().orders.toBuyBanner(data().analytics.counts.approvedToBuy)}
                   </div>
-                  <div class="text-base font-extrabold tabular-nums text-violet-900 dark:text-violet-200">
+                  <div class="mt-0.5 text-xl font-extrabold tabular-nums text-violet-900 dark:text-violet-200">
                     {formatEur(data().analytics.provisionalToBuyCents, locale())}
                   </div>
                 </div>
-                <div class="rounded-xl border border-amber-200 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/50 px-3.5 py-2 text-right">
-                  <div class="text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-400">
+                <div class="rounded-xl border border-amber-200 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/50 px-4 py-3">
+                  <div class="text-[11px] font-semibold uppercase text-amber-700 dark:text-amber-400">
                     {t().orders.boughtBanner(data().analytics.counts.boughtOrders)}
                   </div>
-                  <div class="text-base font-extrabold tabular-nums text-amber-900 dark:text-amber-200">
+                  <div class="mt-0.5 text-xl font-extrabold tabular-nums text-amber-900 dark:text-amber-200">
                     {formatEur(data().analytics.provisionalOrderedCents, locale())}
                   </div>
                 </div>
-                <div class="rounded-xl border border-orange-200 dark:border-orange-900/70 bg-orange-50 dark:bg-orange-950/50 px-4 py-2 text-right">
-                  <div class="text-[10px] font-semibold uppercase text-orange-700 dark:text-orange-400">
+                <div class="rounded-xl border border-orange-200 dark:border-orange-900/70 bg-orange-50 dark:bg-orange-950/50 px-4 py-3">
+                  <div class="text-[11px] font-semibold uppercase text-orange-700 dark:text-orange-400">
                     {t().orders.totalBanner}
                   </div>
-                  <div class="text-lg font-extrabold tabular-nums text-orange-900 dark:text-orange-200">
+                  <div class="mt-0.5 text-xl font-extrabold tabular-nums text-orange-900 dark:text-orange-200">
                     {formatEur(data().analytics.provisionalSpendingsCents, locale())}
                   </div>
                 </div>
