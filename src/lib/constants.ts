@@ -36,6 +36,7 @@ export const REQUEST_STATUSES = [
   "pending_review",
   "counter_proposed",
   "option_selection",
+  "approved_to_buy",
   "order",
   "spending",
   "denied_archived",
@@ -45,11 +46,17 @@ export const REQUEST_STATUSES = [
 
 export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
+export const PROVISIONAL_SPENDING_STATUSES: readonly RequestStatus[] = [
+  "approved_to_buy",
+  "order"
+];
+
 export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
   pending_review: "Pending Review",
   counter_proposed: "Counter-Proposed",
   option_selection: "Option Selection",
-  order: "Order (Provisional)",
+  approved_to_buy: "Approved (To Buy)",
+  order: "Bought / Ordered (Provisional)",
   spending: "Spending (Final)",
   denied_archived: "Denied & Archived",
   withdrawn_archived: "Withdrawn & Archived",

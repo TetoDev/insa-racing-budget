@@ -3,7 +3,7 @@ import { A, createAsync } from "@solidjs/router";
 import { ArrowRight, Package } from "lucide-solid";
 import { For, Show, Suspense, createMemo, createSignal } from "solid-js";
 import { useApp, useI18n } from "~/components/AppContext";
-import { DepartmentBadge } from "~/components/Badges";
+import { DepartmentBadge, RequestStatusBadge } from "~/components/Badges";
 import { SearchInputBar } from "~/components/SearchInputBar";
 import { filterBudgetItemsByQuery } from "~/lib/budget-analytics";
 import { formatDate, formatEur } from "~/lib/format";
@@ -13,6 +13,7 @@ export default function OrdersPage() {
   const app = useApp();
   const { locale, t } = useI18n();
   const [search, setSearch] = createSignal("");
+  const [purchaseFilter, setPurchaseFilter] = createSignal<"all" | "approved_to_buy" | "order">("all");
 
   const snapshot = createAsync(async () => {
     const sid = app.selectedSeasonId();
@@ -24,7 +25,12 @@ export default function OrdersPage() {
 
   const filteredOrders = createMemo(() => {
     const data = activeSnapshot();
-    return data ? filterBudgetItemsByQuery(data.provisionalSpendings, search()) : [];
+    if (!data) return [];
+    const base =
+      purchaseFilter() === "all"
+        ? data.provisionalSpendings
+        : data.provisionalSpendings.filter(o => o.status === purchaseFilter());
+    return filterBudgetItemsByQuery(base, search());
   });
 
   const filteredTotalCents = createMemo(() =>
@@ -46,12 +52,30 @@ export default function OrdersPage() {
         <Suspense>
           <Show when={activeSnapshot()}>
             {data => (
-              <div class="rounded-xl border border-orange-200 dark:border-orange-900/70 bg-orange-50 dark:bg-orange-950/50 px-4 py-2.5 text-right">
-                <div class="text-[11px] font-semibold uppercase text-orange-700 dark:text-orange-400">
-                  {t().orders.totalBanner}
+              <div class="flex flex-wrap items-stretch gap-2.5">
+                <div class="rounded-xl border border-violet-200 dark:border-violet-900/70 bg-violet-50 dark:bg-violet-950/50 px-3.5 py-2 text-right">
+                  <div class="text-[10px] font-semibold uppercase text-violet-700 dark:text-violet-400">
+                    {t().orders.toBuyBanner(data().analytics.counts.approvedToBuy)}
+                  </div>
+                  <div class="text-base font-extrabold tabular-nums text-violet-900 dark:text-violet-200">
+                    {formatEur(data().analytics.provisionalToBuyCents, locale())}
+                  </div>
                 </div>
-                <div class="text-xl font-extrabold tabular-nums text-orange-900 dark:text-orange-200">
-                  {formatEur(data().analytics.provisionalSpendingsCents, locale())}
+                <div class="rounded-xl border border-amber-200 dark:border-amber-900/70 bg-amber-50 dark:bg-amber-950/50 px-3.5 py-2 text-right">
+                  <div class="text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-400">
+                    {t().orders.boughtBanner(data().analytics.counts.boughtOrders)}
+                  </div>
+                  <div class="text-base font-extrabold tabular-nums text-amber-900 dark:text-amber-200">
+                    {formatEur(data().analytics.provisionalOrderedCents, locale())}
+                  </div>
+                </div>
+                <div class="rounded-xl border border-orange-200 dark:border-orange-900/70 bg-orange-50 dark:bg-orange-950/50 px-4 py-2 text-right">
+                  <div class="text-[10px] font-semibold uppercase text-orange-700 dark:text-orange-400">
+                    {t().orders.totalBanner}
+                  </div>
+                  <div class="text-lg font-extrabold tabular-nums text-orange-900 dark:text-orange-200">
+                    {formatEur(data().analytics.provisionalSpendingsCents, locale())}
+                  </div>
                 </div>
               </div>
             )}
@@ -87,23 +111,61 @@ export default function OrdersPage() {
             }
           >
             <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
-              <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <SearchInputBar
-                  value={search()}
-                  onInput={setSearch}
-                  placeholder={t().orders.searchPlaceholder}
-                  class="w-full sm:max-w-md"
-                />
-                <div class="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-400 tabular-nums shrink-0">
-                  <Show
-                    when={search().trim().length > 0}
-                    fallback={<span>{t().orders.activeCount(data().provisionalSpendings.length)}</span>}
+              <div class="p-4 border-b border-slate-100 dark:border-slate-800 space-y-3">
+                <div class="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPurchaseFilter("all")}
+                    class={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      purchaseFilter() === "all"
+                        ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                    }`}
                   >
-                    <span>
-                      {t().orders.showingCount(filteredOrders().length, data().provisionalSpendings.length)} ·{" "}
-                      <strong class="text-orange-700 dark:text-orange-400">{formatEur(filteredTotalCents(), locale())}</strong>
-                    </span>
-                  </Show>
+                    {t().orders.filterAll(data().provisionalSpendings.length)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPurchaseFilter("approved_to_buy")}
+                    class={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      purchaseFilter() === "approved_to_buy"
+                        ? "bg-violet-700 text-white dark:bg-violet-600"
+                        : "bg-violet-50 text-violet-800 hover:bg-violet-100 dark:bg-violet-950/60 dark:text-violet-300 dark:hover:bg-violet-900/60"
+                    }`}
+                  >
+                    {t().orders.filterToBuy(data().analytics.counts.approvedToBuy)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPurchaseFilter("order")}
+                    class={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      purchaseFilter() === "order"
+                        ? "bg-orange-600 text-white dark:bg-orange-500"
+                        : "bg-orange-50 text-orange-800 hover:bg-orange-100 dark:bg-orange-950/60 dark:text-orange-300 dark:hover:bg-orange-900/60"
+                    }`}
+                  >
+                    {t().orders.filterBought(data().analytics.counts.boughtOrders)}
+                  </button>
+                </div>
+
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <SearchInputBar
+                    value={search()}
+                    onInput={setSearch}
+                    placeholder={t().orders.searchPlaceholder}
+                    class="w-full sm:max-w-md"
+                  />
+                  <div class="text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-400 tabular-nums shrink-0">
+                    <Show
+                      when={search().trim().length > 0 || purchaseFilter() !== "all"}
+                      fallback={<span>{t().orders.activeCount(data().provisionalSpendings.length)}</span>}
+                    >
+                      <span>
+                        {t().orders.showingCount(filteredOrders().length, data().provisionalSpendings.length)} ·{" "}
+                        <strong class="text-orange-700 dark:text-orange-400">{formatEur(filteredTotalCents(), locale())}</strong>
+                      </span>
+                    </Show>
+                  </div>
                 </div>
               </div>
               <div class="overflow-x-auto">
@@ -127,13 +189,16 @@ export default function OrdersPage() {
                       fallback={
                         <tr>
                           <td colSpan={9} class="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
-                            {t().orders.noMatchPrefix} "<span class="font-semibold text-slate-700 dark:text-slate-200">{search()}</span>".{" "}
+                            {t().orders.emptyFiltered}{" "}
                             <button
                               type="button"
-                              onClick={() => setSearch("")}
+                              onClick={() => {
+                                setSearch("");
+                                setPurchaseFilter("all");
+                              }}
                               class="text-red-600 dark:text-red-400 font-semibold hover:underline cursor-pointer"
                             >
-                              {t().common.clearSearch}
+                              {t().common.clearFilters}
                             </button>
                           </td>
                         </tr>
@@ -151,13 +216,16 @@ export default function OrdersPage() {
                               </A>
                             </td>
                             <td class="px-4 py-3">
-                              <A
-                                href={`/requests/${ord.requestCode}`}
-                                class="font-semibold text-slate-900 dark:text-slate-100 hover:text-red-600 dark:hover:text-red-400"
-                              >
-                                {ord.title}
-                              </A>
-                              <div class="text-xs text-slate-500 dark:text-slate-400">{ord.chosenOptionLabel}</div>
+                              <div class="flex flex-wrap items-center gap-2">
+                                <A
+                                  href={`/requests/${ord.requestCode}`}
+                                  class="font-semibold text-slate-900 dark:text-slate-100 hover:text-red-600 dark:hover:text-red-400"
+                                >
+                                  {ord.title}
+                                </A>
+                                <RequestStatusBadge status={ord.status} />
+                              </div>
+                              <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{ord.chosenOptionLabel}</div>
                               <Show when={ord.carSystem}>
                                 <div class="mt-1 inline-flex items-center rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                                   {ord.carSystem}
@@ -176,18 +244,37 @@ export default function OrdersPage() {
                             <td class="px-4 py-3 text-right tabular-nums text-slate-700 dark:text-slate-300">
                               {formatEur(ord.importFeeCents, locale())}
                             </td>
-                            <td class="px-4 py-3 text-right tabular-nums font-bold text-orange-700 dark:text-orange-400">
+                            <td
+                              class={`px-4 py-3 text-right tabular-nums font-bold ${
+                                ord.status === "approved_to_buy"
+                                  ? "text-violet-700 dark:text-violet-400"
+                                  : "text-orange-700 dark:text-orange-400"
+                              }`}
+                            >
                               {formatEur(ord.provisionalTotalCents, locale())}
                             </td>
-                            <td class="px-4 py-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                              {formatDate(ord.orderedAt, locale())}
+                            <td class="px-4 py-3 text-xs whitespace-nowrap">
+                              <Show
+                                when={ord.status === "order"}
+                                fallback={
+                                  <span class="font-medium text-violet-700 dark:text-violet-300">
+                                    {t().orders.notBoughtYet}
+                                  </span>
+                                }
+                              >
+                                <span class="text-slate-500 dark:text-slate-400">
+                                  {formatDate(ord.actualOrderedAt ?? ord.orderedAt, locale())}
+                                </span>
+                              </Show>
                             </td>
                             <td class="px-4 py-3 text-right whitespace-nowrap">
                               <A
                                 href={`/requests/${ord.requestCode}`}
                                 class="inline-flex items-center gap-1 rounded-lg bg-slate-900 dark:bg-slate-100 px-3 py-1.5 text-xs font-semibold text-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-white"
                               >
-                                {t().orders.manageInvoiceBtn}
+                                {ord.status === "approved_to_buy"
+                                  ? t().orders.markBoughtOrInvoiceBtn
+                                  : t().orders.manageInvoiceBtn}
                                 <ArrowRight class="h-3 w-3" />
                               </A>
                             </td>

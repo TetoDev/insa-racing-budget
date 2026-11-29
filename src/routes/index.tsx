@@ -167,7 +167,10 @@ export default function OverviewPage() {
                   <span class="text-xs text-slate-500 dark:text-slate-400">{t().overview.awaitingDecisions}</span>
                 </div>
                 <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  {t().overview.activeOrdersWaiting(data().analytics.counts.activeOrders)}
+                  {t().overview.activeOrdersWaitingSplit(
+                    data().analytics.counts.approvedToBuy,
+                    data().analytics.counts.boughtOrders
+                  )}
                 </p>
               </div>
             </div>
@@ -263,11 +266,12 @@ export default function OverviewPage() {
                           class="flex items-center justify-between py-3 hover:bg-slate-50 dark:hover:bg-slate-800/60 -mx-2 px-2 rounded-lg transition-colors"
                         >
                           <div class="min-w-0 pr-3">
-                            <div class="flex items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-1.5">
                               <span class="font-mono text-xs font-bold text-slate-700 dark:text-slate-300">
                                 {ord.requestCode}
                               </span>
                               <DepartmentBadge department={ord.department} />
+                              <RequestStatusBadge status={ord.status} />
                             </div>
                             <div class="text-sm font-medium text-slate-900 dark:text-slate-100 truncate mt-0.5">
                               {ord.title}
@@ -277,7 +281,11 @@ export default function OverviewPage() {
                             <div class="text-sm font-bold tabular-nums text-orange-700 dark:text-orange-400">
                               {formatEur(ord.provisionalTotalCents, locale())}
                             </div>
-                            <div class="text-[11px] text-slate-400 dark:text-slate-500">{formatDate(ord.orderedAt, locale())}</div>
+                            <div class="text-[11px] text-slate-400 dark:text-slate-500">
+                              {ord.status === "approved_to_buy"
+                                ? t().orders.notBoughtYet
+                                : formatDate(ord.actualOrderedAt ?? ord.orderedAt, locale())}
+                            </div>
                           </div>
                         </A>
                       )}

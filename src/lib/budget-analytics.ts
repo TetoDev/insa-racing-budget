@@ -9,7 +9,7 @@ import {
   type RatePeriod,
   type RequestStatus
 } from "./constants";
-import { computeOrderTotalCents } from "./workflow";
+import { computeOrderTotalCents, isProvisionalSpendingStatus } from "./workflow";
 
 export interface AnalyticsRequestItem {
   id: string;
@@ -55,6 +55,8 @@ export interface DepartmentBudgetRow {
   allocatedCents: number | null;
   finalSpendingsCents: number;
   provisionalSpendingsCents: number;
+  provisionalToBuyCents: number;
+  provisionalOrderedCents: number;
   totalProjectedCents: number;
   remainingActualCents: number | null;
   remainingProjectedCents: number | null;
@@ -62,6 +64,8 @@ export interface DepartmentBudgetRow {
   utilizationProjectedPct: number | null;
   spendingCount: number;
   orderCount: number;
+  toBuyCount: number;
+  boughtOrderCount: number;
   openRequestCount: number;
   shareOfFinalPct: number;
   shareOfProjectedPct: number;
@@ -102,12 +106,16 @@ export interface BudgetAnalyticsReport {
   committedTotalForSpendingsCents: number;
   invoiceVarianceCents: number;
   provisionalSpendingsCents: number;
+  provisionalToBuyCents: number;
+  provisionalOrderedCents: number;
   actualCashLeftCents: number;
   projectedBalanceCents: number;
   counts: {
     pendingReview: number;
     counterProposed: number;
     optionSelection: number;
+    approvedToBuy: number;
+    boughtOrders: number;
     activeOrders: number;
     finalSpendings: number;
     archivedRequests: number;
@@ -250,11 +258,15 @@ export function computeBudgetAnalytics(params: {
   let finalSpendingsCents = 0;
   let committedTotalForSpendingsCents = 0;
   let provisionalSpendingsCents = 0;
+  let provisionalToBuyCents = 0;
+  let provisionalOrderedCents = 0;
 
   const counts = {
     pendingReview: 0,
     counterProposed: 0,
     optionSelection: 0,
+    approvedToBuy: 0,
+    boughtOrders: 0,
     activeOrders: 0,
     finalSpendings: 0,
     archivedRequests: 0,
@@ -303,6 +315,8 @@ export function computeBudgetAnalytics(params: {
           allocatedCents,
           finalSpendingsCents: 0,
           provisionalSpendingsCents: 0,
+          provisionalToBuyCents: 0,
+          provisionalOrderedCents: 0,
           totalProjectedCents: 0,
           remainingActualCents: null,
           remainingProjectedCents: null,
@@ -310,6 +324,8 @@ export function computeBudgetAnalytics(params: {
           utilizationProjectedPct: null,
           spendingCount: 0,
           orderCount: 0,
+          toBuyCount: 0,
+          boughtOrderCount: 0,
           openRequestCount: 0,
           shareOfFinalPct: 0,
           shareOfProjectedPct: 0,
@@ -376,15 +392,30 @@ export function computeBudgetAnalytics(params: {
     } else if (req.status === "option_selection") {
       counts.optionSelection++;
       if (deptRow) deptRow.openRequestCount++;
-    } else if (req.status === "order") {
+    } else if (isProvisionalSpendingStatus(req.status)) {
       const effectiveDate = req.orderedAt ?? req.createdAt;
       if (isInRange(effectiveDate)) {
         const total = computeOrderTotalCents(req);
         provisionalSpendingsCents += total;
         counts.activeOrders++;
+        const isToBuy = req.status === "approved_to_buy";
+        if (isToBuy) {
+          provisionalToBuyCents += total;
+          counts.approvedToBuy++;
+        } else {
+          provisionalOrderedCents += total;
+          counts.boughtOrders++;
+        }
         if (deptRow) {
           deptRow.provisionalSpendingsCents += total;
           deptRow.orderCount++;
+          if (isToBuy) {
+            deptRow.provisionalToBuyCents += total;
+            deptRow.toBuyCount++;
+          } else {
+            deptRow.provisionalOrderedCents += total;
+            deptRow.boughtOrderCount++;
+          }
         }
         recordDeptCarSystem(req.department, req.carSystem, "provisional", total);
         ensureBucket(effectiveDate).provisionalSpendingsCents += total;
@@ -557,6 +588,8 @@ export function computeBudgetAnalytics(params: {
     committedTotalForSpendingsCents,
     invoiceVarianceCents: finalSpendingsCents - committedTotalForSpendingsCents,
     provisionalSpendingsCents,
+    provisionalToBuyCents,
+    provisionalOrderedCents,
     actualCashLeftCents,
     projectedBalanceCents,
     counts,

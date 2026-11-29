@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { ROLE_LABELS, type AssignableRole } from "~/lib/constants";
 import { parseEurToCents } from "~/lib/format";
+import { isProvisionalSpendingStatus } from "~/lib/workflow";
 import { recordAuditLog } from "./audit";
 import type { PublicUser } from "./auth";
 import { generateToken } from "./crypto";
@@ -253,6 +254,7 @@ export async function getSeasonUnresolvedSummary(seasonId: string) {
           "pending_review",
           "counter_proposed",
           "option_selection",
+          "approved_to_buy",
           "order"
         ])
       )
@@ -264,8 +266,8 @@ export async function getSeasonUnresolvedSummary(seasonId: string) {
     .where(and(eq(moneyEntries.seasonId, seasonId), eq(moneyEntries.status, "provisional")));
 
   return {
-    pendingRequests: openRequests.filter(r => r.status !== "order").length,
-    provisionalOrders: openRequests.filter(r => r.status === "order").length,
+    pendingRequests: openRequests.filter(r => !isProvisionalSpendingStatus(r.status)).length,
+    provisionalOrders: openRequests.filter(r => isProvisionalSpendingStatus(r.status)).length,
     provisionalEntries: openEntries.length
   };
 }

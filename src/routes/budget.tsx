@@ -20,7 +20,8 @@ import { useApp, useI18n } from "~/components/AppContext";
 import {
   CategoryBadge,
   DepartmentBadge,
-  EntryStatusBadge
+  EntryStatusBadge,
+  RequestStatusBadge
 } from "~/components/Badges";
 import {
   BalanceCurveChart,
@@ -124,6 +125,7 @@ export default function BudgetPage() {
   const [spendingSearch, setSpendingSearch] = createSignal("");
   const [spendingSort, setSpendingSort] = createSignal<SortMode>("date_desc");
   const [orderSearch, setOrderSearch] = createSignal("");
+  const [orderStatusFilter, setOrderStatusFilter] = createSignal<"all" | "approved_to_buy" | "order">("all");
   const [orderSort, setOrderSort] = createSignal<SortMode>("date_desc");
 
   const [entrySearch, setEntrySearch] = createSignal("");
@@ -212,7 +214,11 @@ export default function BudgetPage() {
   const filteredOrders = createMemo(() => {
     const data = activeSnapshot();
     if (!data) return [];
-    const base = filterBudgetItemsByQuery(data.provisionalSpendings, orderSearch(), deptFilter());
+    const byStatus =
+      orderStatusFilter() === "all"
+        ? data.provisionalSpendings
+        : data.provisionalSpendings.filter(o => o.status === orderStatusFilter());
+    const base = filterBudgetItemsByQuery(byStatus, orderSearch(), deptFilter());
     const sort = orderSort();
     return [...base].sort((a, b) => {
       if (sort === "amount_desc") return b.provisionalTotalCents - a.provisionalTotalCents;
@@ -1336,22 +1342,32 @@ export default function BudgetPage() {
               <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
                 <div class="p-4 border-b border-slate-100 dark:border-slate-800 space-y-3">
                   <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">
-                      <Show
-                        when={orderSearch().trim().length > 0 || deptFilter() !== "all"}
-                        fallback={t().budget.provisionalSpendings.titleAll(
-                          data().provisionalSpendings.length
+                    <div>
+                      <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">
+                        <Show
+                          when={orderSearch().trim().length > 0 || deptFilter() !== "all" || orderStatusFilter() !== "all"}
+                          fallback={t().budget.provisionalSpendings.titleAll(
+                            data().provisionalSpendings.length
+                          )}
+                        >
+                          {t().budget.provisionalSpendings.titleMatching(
+                            filteredOrders().length,
+                            data().provisionalSpendings.length
+                          )}
+                        </Show>
+                      </h2>
+                      <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                        {t().budget.provisionalSpendings.splitSummary(
+                          data().analytics.counts.approvedToBuy,
+                          formatEur(data().analytics.provisionalToBuyCents, locale()),
+                          data().analytics.counts.boughtOrders,
+                          formatEur(data().analytics.provisionalOrderedCents, locale())
                         )}
-                      >
-                        {t().budget.provisionalSpendings.titleMatching(
-                          filteredOrders().length,
-                          data().provisionalSpendings.length
-                        )}
-                      </Show>
-                    </h2>
+                      </p>
+                    </div>
                     <span class="font-extrabold tabular-nums text-orange-700 dark:text-orange-400">
                       {formatEur(
-                        orderSearch().trim().length > 0 || deptFilter() !== "all"
+                        orderSearch().trim().length > 0 || deptFilter() !== "all" || orderStatusFilter() !== "all"
                           ? filteredOrdersTotalCents()
                           : data().analytics.provisionalSpendingsCents,
                         locale()
@@ -1366,6 +1382,19 @@ export default function BudgetPage() {
                       placeholder={t().budget.provisionalSpendings.searchPlaceholder}
                       class="flex-1"
                     />
+                    <select
+                      value={orderStatusFilter()}
+                      onChange={e =>
+                        setOrderStatusFilter(
+                          e.currentTarget.value as "all" | "approved_to_buy" | "order"
+                        )
+                      }
+                      class="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+                    >
+                      <option value="all">{t().budget.provisionalSpendings.filterAll}</option>
+                      <option value="approved_to_buy">{getRequestStatusLabel(locale(), "approved_to_buy")}</option>
+                      <option value="order">{getRequestStatusLabel(locale(), "order")}</option>
+                    </select>
                     <select
                       value={deptFilter()}
                       onChange={e =>
@@ -1416,7 +1445,7 @@ export default function BudgetPage() {
                           <tr>
                             <td colSpan={6} class="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                               <Show
-                                when={orderSearch().trim().length > 0 || deptFilter() !== "all"}
+                                when={orderSearch().trim().length > 0 || deptFilter() !== "all" || orderStatusFilter() !== "all"}
                                 fallback={t().budget.provisionalSpendings.emptyNone}
                               >
                                 {t().budget.provisionalSpendings.emptyFilter}{" "}
@@ -1424,6 +1453,7 @@ export default function BudgetPage() {
                                   type="button"
                                   onClick={() => {
                                     setOrderSearch("");
+                                    setOrderStatusFilter("all");
                                     setSearchParams({ dept: undefined });
                                   }}
                                   class="text-red-600 dark:text-red-400 font-semibold hover:underline cursor-pointer"
@@ -1437,7 +1467,10 @@ export default function BudgetPage() {
                       >
                         <For each={filteredOrders()}>
                           {ord => {
-                            const age = () => daysSinceIso(ord.orderedAt, todayIso);
+                            const age = () =>
+                              ord.status === "order"
+                                ? daysSinceIso(ord.actualOrderedAt ?? ord.orderedAt, todayIso)
+                                : 0;
                             return (
                               <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/50">
                                 <td class="px-4 py-3 font-mono text-xs font-bold whitespace-nowrap">
@@ -1449,20 +1482,23 @@ export default function BudgetPage() {
                                   </A>
                                 </td>
                                 <td class="px-4 py-3">
-                                  <A
-                                    href={`/requests/${ord.requestCode}`}
-                                    class="font-semibold text-slate-900 dark:text-slate-100 hover:text-red-600 dark:hover:text-red-400"
-                                  >
-                                    {ord.title}
-                                  </A>
-                                  <div class="text-xs text-slate-500 dark:text-slate-400">{ord.chosenOptionLabel}</div>
+                                  <div class="flex flex-wrap items-center gap-2">
+                                    <A
+                                      href={`/requests/${ord.requestCode}`}
+                                      class="font-semibold text-slate-900 dark:text-slate-100 hover:text-red-600 dark:hover:text-red-400"
+                                    >
+                                      {ord.title}
+                                    </A>
+                                    <RequestStatusBadge status={ord.status} />
+                                  </div>
+                                  <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{ord.chosenOptionLabel}</div>
                                   <div class="flex flex-wrap gap-1.5 mt-1">
                                     <Show when={ord.carSystem}>
                                       <span class="inline-flex items-center rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
                                         {ord.carSystem}
                                       </span>
                                     </Show>
-                                    <Show when={age() > 21}>
+                                    <Show when={ord.status === "order" && age() > 21}>
                                       <span class="inline-flex items-center gap-1 rounded bg-amber-100 dark:bg-amber-950/70 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                                         <Clock class="h-3 w-3" />
                                         {t().budget.provisionalSpendings.awaitingInvoiceDays(age())}
@@ -1504,7 +1540,7 @@ export default function BudgetPage() {
                                             id: ord.id,
                                             code: ord.requestCode,
                                             title: ord.title,
-                                            statusLabel: getRequestStatusLabel(locale(), "order"),
+                                            statusLabel: getRequestStatusLabel(locale(), ord.status),
                                             attachmentCount: ord.attachments.length
                                           })
                                         }

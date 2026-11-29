@@ -21,6 +21,7 @@ import {
   Plus,
   Receipt,
   ShieldAlert,
+  ShoppingCart,
   Trash2,
   Upload,
   XCircle
@@ -56,7 +57,7 @@ import {
   canSelectOptionOrManageOrder,
   isMaster
 } from "~/lib/permissions";
-import { computeOptionTotalCents, parseRequestQuantity } from "~/lib/workflow";
+import { computeOptionTotalCents, isProvisionalSpendingStatus, parseRequestQuantity } from "~/lib/workflow";
 import {
   cancelOrderAction,
   counterResponseAction,
@@ -95,6 +96,14 @@ export default function RequestDetailPage() {
   const [selectedOptId, setSelectedOptId] = createSignal("");
   const [stage2Comment, setStage2Comment] = createSignal("");
   const stage2Sub = useSubmission(stageTwoSelectionAction);
+
+  // Mark Approved item as Bought / Ordered state
+  const [buyShippingEur, setBuyShippingEur] = createSignal("0.00");
+  const [buyImportFeeEur, setBuyImportFeeEur] = createSignal("0.00");
+  const [buyComment, setBuyComment] = createSignal("");
+  const [buyProofFiles, setBuyProofFiles] = createSignal<File[]>([]);
+  const [buyBusy, setBuyBusy] = createSignal(false);
+  const [buyErr, setBuyErr] = createSignal("");
 
   // Order supplemental fees state
   const [shippingEur, setShippingEur] = createSignal("0.00");
@@ -142,6 +151,8 @@ export default function RequestDetailPage() {
   createEffect(() => {
     const d = detail();
     if (!d) return;
+    setBuyShippingEur(formatCentsPlain(d.shippingCents));
+    setBuyImportFeeEur(formatCentsPlain(d.importFeeCents));
     setShippingEur(formatCentsPlain(d.shippingCents));
     setImportFeeEur(formatCentsPlain(d.importFeeCents));
     setFinalAmountEur(formatCentsPlain(d.effectiveTotalCents));
@@ -194,6 +205,33 @@ export default function RequestDetailPage() {
       setSearchParams({ masterEdit: undefined }, { replace: true });
     }
   });
+
+  async function submitMarkBought(e: SubmitEvent) {
+    e.preventDefault();
+    const d = detail();
+    if (!d) return;
+    setBuyBusy(true);
+    setBuyErr("");
+    try {
+      const fd = new FormData();
+      fd.set("shippingEur", buyShippingEur());
+      fd.set("importFeeEur", buyImportFeeEur());
+      fd.set("comment", buyComment());
+      for (const f of buyProofFiles()) {
+        fd.append("proofFiles", f);
+      }
+      const res = await fetch(`/api/requests/${d.id}/mark-bought`, { method: "POST", body: fd });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || t().requestDetail.failedMarkBoughtErr);
+      setBuyProofFiles([]);
+      setBuyComment("");
+      await refreshAll();
+    } catch (err) {
+      setBuyErr(err instanceof Error ? err.message : t().requestDetail.failedMarkBoughtErr);
+    } finally {
+      setBuyBusy(false);
+    }
+  }
 
   async function submitFeesUpdate(e: SubmitEvent) {
     e.preventDefault();
@@ -350,9 +388,14 @@ export default function RequestDetailPage() {
             d().status === "option_selection" &&
             canSelectOptionOrManageOrder(app.user()?.role);
 
+          const canActApprovedToBuy = () =>
+            isSeasonEditable() &&
+            d().status === "approved_to_buy" &&
+            canSelectOptionOrManageOrder(app.user()?.role);
+
           const canActOrder = () =>
             isSeasonEditable() &&
-            d().status === "order" &&
+            isProvisionalSpendingStatus(d().status) &&
             canSelectOptionOrManageOrder(app.user()?.role);
 
           return (
@@ -385,7 +428,7 @@ export default function RequestDetailPage() {
                       <span class="text-xs text-slate-400 dark:text-slate-500">· {d().seasonName}</span>
                     </div>
 
-                    {/* Visual 4-Step Lifecycle Progress */}
+                    {/* Visual 5-Step Lifecycle Progress */}
                     <Show
                       when={!d().status.endsWith("_archived")}
                       fallback={
@@ -406,17 +449,20 @@ export default function RequestDetailPage() {
                             ? 1
                             : d().status === "option_selection"
                               ? 2
-                              : d().status === "order"
+                              : d().status === "approved_to_buy"
                                 ? 3
-                                : 4;
+                                : d().status === "order"
+                                  ? 4
+                                  : 5;
                         const steps = () => [
                           { n: 1, label: t().requestDetail.steps.review },
                           { n: 2, label: t().requestDetail.steps.selection },
-                          { n: 3, label: t().requestDetail.steps.order },
-                          { n: 4, label: t().requestDetail.steps.spending }
+                          { n: 3, label: t().requestDetail.steps.approvedToBuy },
+                          { n: 4, label: t().requestDetail.steps.order },
+                          { n: 5, label: t().requestDetail.steps.spending }
                         ];
                         return (
-                          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1">
+                          <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 pt-1">
                             <For each={steps()}>
                               {st => {
                                 const state = () =>
@@ -529,13 +575,15 @@ export default function RequestDetailPage() {
                   </p>
                 </div>
 
-                {/* Order / Final Spending Cost Breakdown Banner */}
-                <Show when={d().status === "order" || d().status === "spending"}>
+                {/* Approved / Bought / Final Spending Cost Breakdown Banner */}
+                <Show when={isProvisionalSpendingStatus(d().status) || d().status === "spending"}>
                   <div
                     class={`rounded-xl border p-4 grid sm:grid-cols-4 gap-4 ${
                       d().status === "spending"
                         ? "border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/70 dark:bg-emerald-950/40"
-                        : "border-orange-200 bg-orange-50/70 dark:border-orange-900/70 dark:bg-orange-950/40"
+                        : d().status === "approved_to_buy"
+                          ? "border-violet-200 bg-violet-50/70 dark:border-violet-900/70 dark:bg-violet-950/40"
+                          : "border-orange-200 bg-orange-50/70 dark:border-orange-900/70 dark:bg-orange-950/40"
                     }`}
                   >
                     <div>
@@ -587,11 +635,25 @@ export default function RequestDetailPage() {
                       </div>
                       <div
                         class={`text-lg font-extrabold tabular-nums ${
-                          d().status === "spending" ? "text-emerald-800 dark:text-emerald-300" : "text-orange-800 dark:text-orange-300"
+                          d().status === "spending"
+                            ? "text-emerald-800 dark:text-emerald-300"
+                            : d().status === "approved_to_buy"
+                              ? "text-violet-800 dark:text-violet-300"
+                              : "text-orange-800 dark:text-orange-300"
                         }`}
                       >
                         {formatEur(d().effectiveTotalCents, locale())}
                       </div>
+                      <Show when={d().status === "approved_to_buy"}>
+                        <div class="text-[11px] font-semibold text-violet-700 dark:text-violet-300 mt-0.5">
+                          {t().requestDetail.notBoughtYetNote}
+                        </div>
+                      </Show>
+                      <Show when={d().status === "order" && d().orderedAt}>
+                        <div class="text-[11px] font-semibold text-orange-700 dark:text-orange-300 mt-0.5">
+                          {t().requestDetail.boughtOnDate(formatDateTime(d().orderedAt!, locale()))}
+                        </div>
+                      </Show>
                     </div>
                   </div>
                 </Show>
@@ -989,7 +1051,90 @@ export default function RequestDetailPage() {
                 </div>
               </Show>
 
-              {/* Order Stage: Fees, Invoice Upload -> Spending, Cancel */}
+              {/* Stage 3A: Approved To Buy -> Mark as Bought / Ordered */}
+              <Show when={canActApprovedToBuy()}>
+                <form
+                  onSubmit={submitMarkBought}
+                  class="rounded-2xl border-2 border-violet-600 dark:border-violet-500 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-4"
+                >
+                  <div class="flex items-center gap-2">
+                    <ShoppingCart class="h-5 w-5 text-violet-600 dark:text-violet-400" />
+                    <h2 class="text-base font-bold text-slate-900 dark:text-slate-100">
+                      {t().requestDetail.markBoughtHeading}
+                    </h2>
+                  </div>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">
+                    {t().requestDetail.markBoughtSubtitle}
+                  </p>
+
+                  <div class="grid sm:grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        {t().requestDetail.shippingEurLabel}
+                      </label>
+                      <input
+                        type="text"
+                        value={buyShippingEur()}
+                        onInput={e => setBuyShippingEur(e.currentTarget.value)}
+                        class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 tabular-nums focus:border-violet-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        {t().requestDetail.importEurLabel}
+                      </label>
+                      <input
+                        type="text"
+                        value={buyImportFeeEur()}
+                        onInput={e => setBuyImportFeeEur(e.currentTarget.value)}
+                        class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 tabular-nums focus:border-violet-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={buyComment()}
+                    onInput={e => setBuyComment(e.currentTarget.value)}
+                    placeholder={t().requestDetail.markBoughtCommentPlaceholder}
+                    class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-violet-500 focus:outline-none"
+                  />
+
+                  <label class="flex items-center gap-2 rounded-lg border border-dashed border-violet-300 dark:border-violet-800 bg-violet-50/60 dark:bg-violet-950/40 px-3 py-2 text-xs text-violet-900 dark:text-violet-200 cursor-pointer">
+                    <Upload class="h-4 w-4 text-violet-600 dark:text-violet-400" />
+                    <span>
+                      {buyProofFiles().length > 0
+                        ? t().requestDetail.markBoughtProofsSelected(buyProofFiles().length)
+                        : t().requestDetail.attachOrderProof}
+                    </span>
+                    <input
+                      type="file"
+                      multiple
+                      class="hidden"
+                      onChange={e =>
+                        setBuyProofFiles(
+                          e.currentTarget.files ? Array.from(e.currentTarget.files) : []
+                        )
+                      }
+                    />
+                  </label>
+
+                  <Show when={buyErr()}>
+                    <p class="text-xs text-red-600 dark:text-red-400">{buyErr()}</p>
+                  </Show>
+
+                  <button
+                    type="submit"
+                    disabled={buyBusy()}
+                    class="inline-flex items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-50 cursor-pointer"
+                  >
+                    <ShoppingCart class="h-4 w-4" />
+                    {buyBusy() ? t().requestDetail.markingBoughtBtn : t().requestDetail.markBoughtBtn}
+                  </button>
+                </form>
+              </Show>
+
+              {/* Provisional Order Stage (Approved To Buy or Bought/Ordered): Fees, Invoice Upload -> Spending, Cancel */}
               <Show when={canActOrder()}>
                 <div class="grid gap-6 lg:grid-cols-2">
                   {/* Supplemental Fees */}

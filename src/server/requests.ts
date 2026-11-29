@@ -19,6 +19,7 @@ import {
 import {
   computeOptionTotalCents,
   computeOrderTotalCents,
+  isProvisionalSpendingStatus,
   parseRequestQuantity,
   resolveRequestTransition
 } from "~/lib/workflow";
@@ -352,7 +353,7 @@ export async function listPurchaseRequests(params: {
     const minPriceCents = opts.length > 0 ? Math.min(...opts.map(o => o.priceCents)) : 0;
     const maxPriceCents = opts.length > 0 ? Math.max(...opts.map(o => o.priceCents)) : 0;
     const effectiveTotalCents =
-      request.status === "order" || request.status === "spending"
+      isProvisionalSpendingStatus(request.status) || request.status === "spending"
         ? computeOrderTotalCents(request)
         : null;
 
@@ -481,7 +482,7 @@ export async function getPurchaseRequestDetail(idOrCode: string) {
       and(
         eq(purchaseRequests.seasonId, reqRow.seasonId),
         eq(purchaseRequests.department, reqRow.department),
-        inArray(purchaseRequests.status, ["order", "spending"])
+        inArray(purchaseRequests.status, ["approved_to_buy", "order", "spending"])
       )
     );
 
@@ -1061,8 +1062,8 @@ export async function resolveStageTwoSelection(
         status: nextStatus,
         selectedOptionId: option.id,
         selectedOptionPriceCents: option.priceCents,
-        orderedById: actor.id,
-        orderedAt: now,
+        orderedById: null,
+        orderedAt: null,
         version: reqRow.version + 1,
         updatedAt: now
       })
@@ -1077,12 +1078,12 @@ export async function resolveStageTwoSelection(
         : ` (${formatEur(option.priceCents)})`;
     const note =
       (params.comment || "").trim() ||
-      `Confirmed option "${option.label}"${qtyNote}. Relabeled as Order (Provisional Spending).`;
+      `Confirmed option "${option.label}"${qtyNote}. Approved to buy (awaiting purchase).`;
 
     await tx.insert(requestTimeline).values({
       requestId: reqRow.id,
       actorId: actor.id,
-      eventType: "option_selected_order_created",
+      eventType: "approver_select_option",
       fromStatus: reqRow.status,
       toStatus: nextStatus,
       comment: note,
@@ -1099,13 +1100,132 @@ export async function resolveStageTwoSelection(
       seasonId: reqRow.seasonId,
       actorId: actor.id,
       actorLabel: `${actor.fullName} (${actor.title})`,
-      action: "order_confirmed",
+      action: "option_approved_to_buy",
       targetType: "request",
       targetId: reqRow.id,
       targetCode: reqRow.requestCode,
-      summary: `Confirmed option "${option.label}"${qtyNote} -> ${reqRow.requestCode} relabeled as Order`
+      summary: `Approved option "${option.label}"${qtyNote} -> ${reqRow.requestCode} ready to buy`
     });
   });
+}
+
+export async function markRequestBought(
+  actor: PublicUser,
+  params: {
+    requestId: string;
+    shippingEur?: string;
+    importFeeEur?: string;
+    comment?: string;
+    proofFiles?: File[];
+  }
+) {
+  await ensureDbReady();
+
+  let parsedShipping: number | null = null;
+  if (params.shippingEur !== undefined && params.shippingEur.trim().length > 0) {
+    parsedShipping = parseEurToCents(params.shippingEur, { allowZero: true });
+    if (parsedShipping === null) {
+      throw new Error("Shipping fees must be a valid non-negative Euro amount.");
+    }
+  }
+
+  let parsedImportFee: number | null = null;
+  if (params.importFeeEur !== undefined && params.importFeeEur.trim().length > 0) {
+    parsedImportFee = parseEurToCents(params.importFeeEur, { allowZero: true });
+    if (parsedImportFee === null) {
+      throw new Error("Import fees must be a valid non-negative Euro amount.");
+    }
+  }
+
+  const savedProofs: Array<Awaited<ReturnType<typeof saveUploadedFile>>> = [];
+  try {
+    for (const file of params.proofFiles ?? []) {
+      if (file.size > 0) {
+        savedProofs.push(await saveUploadedFile({ file, mode: "document" }));
+      }
+    }
+
+    const db = getDb();
+    await db.transaction(async tx => {
+      const [reqRow] = await tx
+        .select()
+        .from(purchaseRequests)
+        .where(eq(purchaseRequests.id, params.requestId))
+        .limit(1);
+      if (!reqRow) throw new Error("Request not found.");
+      await assertSeasonActiveForMutation(reqRow.seasonId);
+
+      const nextStatus = resolveRequestTransition(reqRow.status, "approver_mark_bought");
+      const shippingCents = parsedShipping ?? reqRow.shippingCents;
+      const importFeeCents = parsedImportFee ?? reqRow.importFeeCents;
+      const now = new Date();
+
+      const [updated] = await tx
+        .update(purchaseRequests)
+        .set({
+          status: nextStatus,
+          shippingCents,
+          importFeeCents,
+          orderedById: actor.id,
+          orderedAt: now,
+          version: reqRow.version + 1,
+          updatedAt: now
+        })
+        .where(and(eq(purchaseRequests.id, reqRow.id), eq(purchaseRequests.version, reqRow.version)))
+        .returning();
+
+      if (!updated) throw new Error("Concurrent modification detected. Please refresh.");
+
+      if (savedProofs.length > 0) {
+        await tx.insert(attachments).values(
+          savedProofs.map(p => ({
+            entityType: "request" as const,
+            entityId: reqRow.id,
+            kind: "document" as const,
+            originalName: p.originalName,
+            storageKey: p.storageKey,
+            mimeType: p.mimeType,
+            sizeBytes: p.sizeBytes,
+            uploadedById: actor.id
+          }))
+        );
+      }
+
+      const newTotal = computeOrderTotalCents(updated);
+      const note =
+        (params.comment || "").trim() ||
+        `Marked as bought / ordered (Shipping ${formatEur(shippingCents)}, Import ${formatEur(importFeeCents)}). Provisional total: ${formatEur(newTotal)}.`;
+
+      await tx.insert(requestTimeline).values({
+        requestId: reqRow.id,
+        actorId: actor.id,
+        eventType: "approver_mark_bought",
+        fromStatus: reqRow.status,
+        toStatus: nextStatus,
+        comment: note,
+        metadataJson: {
+          shippingCents,
+          importFeeCents,
+          provisionalTotalCents: newTotal,
+          proofCount: savedProofs.length
+        }
+      });
+
+      await recordAuditLog(tx, {
+        seasonId: reqRow.seasonId,
+        actorId: actor.id,
+        actorLabel: `${actor.fullName} (${actor.title})`,
+        action: "order_marked_bought",
+        targetType: "request",
+        targetId: reqRow.id,
+        targetCode: reqRow.requestCode,
+        summary: `Marked ${reqRow.requestCode} as bought / ordered (${formatEur(newTotal)}, awaiting invoice)`
+      });
+    });
+  } catch (err) {
+    await Promise.all(savedProofs.map(p => deleteStoredFileQuietly(p.storageKey)));
+    throw err;
+  }
 }
 
 export async function updateOrderSupplementalFees(
@@ -1306,6 +1426,8 @@ export async function finalizeOrderWithInvoice(
         .update(purchaseRequests)
         .set({
           status: nextStatus,
+          orderedById: reqRow.orderedById ?? actor.id,
+          orderedAt: reqRow.orderedAt ?? now,
           finalAmountCents,
           invoicedById: actor.id,
           invoicedAt: now,

@@ -165,12 +165,16 @@ describe("budget analytics and period rates", () => {
       pendingReview: 1,
       counterProposed: 0,
       optionSelection: 0,
+      approvedToBuy: 0,
+      boughtOrders: 1,
       activeOrders: 1,
       finalSpendings: 1,
       archivedRequests: 2,
       provisionalEntries: 1,
       confirmedEntries: 1
     });
+    expect(report.provisionalToBuyCents).toBe(0);
+    expect(report.provisionalOrderedCents).toBe(43_000);
 
     expect(report.byDepartment).toHaveLength(DEPARTMENTS.length);
     const aero = report.byDepartment.find(d => d.department === "aero")!;
@@ -215,6 +219,47 @@ describe("budget analytics and period rates", () => {
     expect(febOnly.provisionalSpendingsCents).toBe(43_000);
     expect(febOnly.confirmedEntriesCents).toBe(0);
     expect(febOnly.provisionalEntriesCents).toBe(150_000);
+  });
+
+  it("separates approved_to_buy vs bought orders while including both in provisional totals", () => {
+    const report = computeBudgetAnalytics({
+      openingBalanceCents: 100_000,
+      requests: [
+        ...sampleRequests,
+        {
+          id: "r6",
+          requestCode: "26-PT-009",
+          title: "Unpurchased Cell Spacer Batch",
+          department: "powertrain",
+          status: "approved_to_buy",
+          selectedOptionPriceCents: 20_000,
+          shippingCents: 1_000,
+          importFeeCents: 0,
+          finalAmountCents: null,
+          createdAt: "2026-02-18T10:00:00.000Z",
+          orderedAt: null,
+          invoicedAt: null
+        }
+      ],
+      entries: sampleEntries,
+      periodUnit: "month"
+    });
+
+    // Provisional Spendings counts BOTH r2 (43_000 bought) + r6 (21_000 approved_to_buy) = 64_000
+    expect(report.provisionalToBuyCents).toBe(21_000);
+    expect(report.provisionalOrderedCents).toBe(43_000);
+    expect(report.provisionalSpendingsCents).toBe(64_000);
+    expect(report.counts.approvedToBuy).toBe(1);
+    expect(report.counts.boughtOrders).toBe(1);
+    expect(report.counts.activeOrders).toBe(2);
+
+    const pt = report.byDepartment.find(d => d.department === "powertrain")!;
+    expect(pt.provisionalToBuyCents).toBe(21_000);
+    expect(pt.provisionalOrderedCents).toBe(43_000);
+    expect(pt.provisionalSpendingsCents).toBe(64_000);
+    expect(pt.toBuyCount).toBe(1);
+    expect(pt.boughtOrderCount).toBe(1);
+    expect(pt.orderCount).toBe(2);
   });
 
   it("filters final spendings and provisional orders by ID, name, option, department, or car system", () => {
@@ -449,6 +494,15 @@ describe("budget improvements: envelopes, variance, entry filters, presets & run
         department: "electronics" as const,
         status: "order" as const,
         creatorName: "Luc Elec"
+      },
+      {
+        requestCode: "26-ELEC-004",
+        title: "Precharge Resistor",
+        carSystem: "Electronics / HV",
+        explanation: "Approved ready to buy online",
+        department: "electronics" as const,
+        status: "approved_to_buy" as const,
+        creatorName: "Luc Elec"
       }
     ];
 
@@ -465,6 +519,13 @@ describe("budget improvements: envelopes, variance, entry filters, presets & run
         department: "electronics"
       }).map(r => r.requestCode)
     ).toEqual(["26-ELEC-003"]);
+    expect(
+      filterRequestsByQuery(reqs, {
+        query: "",
+        status: "approved_to_buy",
+        department: "electronics"
+      }).map(r => r.requestCode)
+    ).toEqual(["26-ELEC-004"]);
     expect(
       filterRequestsByQuery(reqs, { query: "", status: "order", department: "chassis" })
     ).toEqual([]);

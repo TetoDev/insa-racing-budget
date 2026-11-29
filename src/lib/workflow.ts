@@ -9,12 +9,16 @@ export type RequestTransitionAction =
   | "requestor_deny_counter"
   | "approver_select_option"
   | "approver_deny_stage2"
+  | "approver_mark_bought"
   | "approver_update_order_fees"
   | "approver_cancel_order"
   | "approver_upload_invoice"
   | "requestor_withdraw";
 
-const ALLOWED_TRANSITIONS: Record<RequestTransitionAction, { from: RequestStatus[]; to: RequestStatus }> = {
+const ALLOWED_TRANSITIONS: Record<
+  RequestTransitionAction,
+  { from: RequestStatus[]; to: RequestStatus | "same" }
+> = {
   approver_approve: {
     from: ["pending_review"],
     to: "option_selection"
@@ -41,22 +45,26 @@ const ALLOWED_TRANSITIONS: Record<RequestTransitionAction, { from: RequestStatus
   },
   approver_select_option: {
     from: ["option_selection"],
-    to: "order"
+    to: "approved_to_buy"
   },
   approver_deny_stage2: {
     from: ["option_selection"],
     to: "denied_archived"
   },
-  approver_update_order_fees: {
-    from: ["order"],
+  approver_mark_bought: {
+    from: ["approved_to_buy"],
     to: "order"
   },
+  approver_update_order_fees: {
+    from: ["approved_to_buy", "order"],
+    to: "same"
+  },
   approver_cancel_order: {
-    from: ["order"],
+    from: ["approved_to_buy", "order"],
     to: "order_cancelled_archived"
   },
   approver_upload_invoice: {
-    from: ["order"],
+    from: ["approved_to_buy", "order"],
     to: "spending"
   },
   requestor_withdraw: {
@@ -75,7 +83,12 @@ export function resolveRequestTransition(
       `Invalid workflow transition: cannot perform "${action}" when request is in "${current}" status.`
     );
   }
-  return rule.to;
+  return rule.to === "same" ? current : rule.to;
+}
+
+/** True for post-approval provisional items (both approved-to-buy and bought/ordered awaiting invoice). */
+export function isProvisionalSpendingStatus(status: RequestStatus): boolean {
+  return status === "approved_to_buy" || status === "order";
 }
 
 export function isRequestTerminal(status: RequestStatus): boolean {

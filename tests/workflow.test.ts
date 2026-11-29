@@ -4,20 +4,33 @@ import {
   canTransitionEntry,
   computeOptionTotalCents,
   computeOrderTotalCents,
+  isProvisionalSpendingStatus,
   isRequestTerminal,
   parseRequestQuantity,
   resolveRequestTransition
 } from "~/lib/workflow";
 
 describe("purchase request workflow transitions", () => {
-  it("supports direct approval -> Stage 2 option selection -> order -> invoice -> spending", () => {
+  it("supports direct approval -> Stage 2 option selection -> approved_to_buy -> mark bought -> order -> invoice -> spending", () => {
     let status = resolveRequestTransition("pending_review", "approver_approve");
     expect(status).toBe("option_selection");
     expect(isRequestTerminal(status)).toBe(false);
+    expect(isProvisionalSpendingStatus(status)).toBe(false);
 
     status = resolveRequestTransition(status, "approver_select_option");
+    expect(status).toBe("approved_to_buy");
+    expect(isRequestTerminal(status)).toBe(false);
+    expect(isProvisionalSpendingStatus(status)).toBe(true);
+
+    // Fee update before buying stays in approved_to_buy
+    status = resolveRequestTransition(status, "approver_update_order_fees");
+    expect(status).toBe("approved_to_buy");
+
+    // Marking item as bought transitions approved_to_buy -> order
+    status = resolveRequestTransition(status, "approver_mark_bought");
     expect(status).toBe("order");
     expect(isRequestTerminal(status)).toBe(false);
+    expect(isProvisionalSpendingStatus(status)).toBe(true);
 
     status = resolveRequestTransition(status, "approver_update_order_fees");
     expect(status).toBe("order");
@@ -25,6 +38,14 @@ describe("purchase request workflow transitions", () => {
     status = resolveRequestTransition(status, "approver_upload_invoice");
     expect(status).toBe("spending");
     expect(isRequestTerminal(status)).toBe(true);
+    expect(isProvisionalSpendingStatus(status)).toBe(false);
+  });
+
+  it("supports direct invoice shortcut and cancellation from approved_to_buy", () => {
+    expect(resolveRequestTransition("approved_to_buy", "approver_upload_invoice")).toBe("spending");
+    expect(resolveRequestTransition("approved_to_buy", "approver_cancel_order")).toBe(
+      "order_cancelled_archived"
+    );
   });
 
   it("supports multi-round counter-proposition negotiation and eventual acceptance or denial", () => {
@@ -79,9 +100,26 @@ describe("purchase request workflow transitions", () => {
     expect(() =>
       resolveRequestTransition("spending", "approver_cancel_order")
     ).toThrow(/Invalid workflow transition/);
+
+    expect(() =>
+      resolveRequestTransition("option_selection", "approver_mark_bought")
+    ).toThrow(/Invalid workflow transition/);
+
+    expect(() =>
+      resolveRequestTransition("order", "approver_mark_bought")
+    ).toThrow(/Invalid workflow transition/);
   });
 
-  it("computes order provisional totals vs invoiced final totals accurately", () => {
+  it("computes approved_to_buy & order provisional totals vs invoiced final totals accurately", () => {
+    const approvedTotal = computeOrderTotalCents({
+      status: "approved_to_buy",
+      selectedOptionPriceCents: 45_000,
+      shippingCents: 1_500,
+      importFeeCents: 0,
+      finalAmountCents: null
+    });
+    expect(approvedTotal).toBe(46_500);
+
     const orderTotal = computeOrderTotalCents({
       status: "order",
       selectedOptionPriceCents: 45_000,

@@ -16,7 +16,7 @@ import {
   parseOptionalTimestamp,
   parseRequiredTimestamp
 } from "~/lib/master-diff";
-import { canTransitionEntry } from "~/lib/workflow";
+import { canTransitionEntry, isProvisionalSpendingStatus } from "~/lib/workflow";
 import { purgeEntityAttachments, saveUploadGroups, syncEntityAttachments } from "./attachment-sync";
 import { recordAuditLog } from "./audit";
 import type { PublicUser } from "./auth";
@@ -688,7 +688,7 @@ export async function getSeasonBudgetSnapshot(params: {
     .filter(s => isInDateWindow(s.effectiveDate));
 
   const provisionalSpendingsList = requestRows
-    .filter(({ request }) => request.status === "order")
+    .filter(({ request }) => isProvisionalSpendingStatus(request.status))
     .map(({ request, creatorName }) => {
       const opt = request.selectedOptionId ? optionById.get(request.selectedOptionId) : null;
       const atts = reqAttMap.get(request.id) ?? [];
@@ -701,6 +701,7 @@ export async function getSeasonBudgetSnapshot(params: {
         department: request.department,
         carSystem: request.carSystem,
         title: request.title,
+        status: request.status as "approved_to_buy" | "order",
         creatorName,
         chosenOptionLabel: opt?.label ?? "Selected option",
         basePriceCents: request.selectedOptionPriceCents ?? 0,
@@ -708,7 +709,8 @@ export async function getSeasonBudgetSnapshot(params: {
         importFeeCents: request.importFeeCents,
         provisionalTotalCents: totalCents,
         orderedAt: effectiveDate,
-        orderedByName: request.orderedById ? (userNameMap.get(request.orderedById) ?? "Approver") : "Approver",
+        actualOrderedAt: request.orderedAt ? request.orderedAt.toISOString() : null,
+        orderedByName: request.orderedById ? (userNameMap.get(request.orderedById) ?? "Approver") : null,
         attachments: atts.map(a => ({
           id: a.id,
           kind: a.kind,

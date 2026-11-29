@@ -111,6 +111,7 @@ vi.mock("~/server/budget", () => {
           department: "electronics",
           carSystem: "Electronics / Telemetry & Sensors",
           title: "CAN Transceiver Kit",
+          status: "order" as const,
           creatorName: "Luc Elec",
           chosenOptionLabel: "Mouser Batch",
           basePriceCents: 25_000,
@@ -118,6 +119,7 @@ vi.mock("~/server/budget", () => {
           importFeeCents: 500,
           provisionalTotalCents: 27_000,
           orderedAt: "2026-02-14T10:00:00.000Z",
+          actualOrderedAt: "2026-02-14T10:00:00.000Z",
           orderedByName: "Marc Treasurer",
           attachments: [
             {
@@ -401,5 +403,18 @@ describe("crypto, upload validation, and budget export builders", () => {
     expect(zipEntries).toContain(
       "documents/provisional_entries/FSDIE/26-ENT-002_FSDIE_Grant_Allocation/document_fsdie_dossier.pdf"
     );
+
+    const provCsv = await generateBudgetExport({
+      seasonId: "season-2026",
+      format: "csv",
+      includeZip: false,
+      csvDelimiter: ";",
+      sections: ["provisional_spendings"],
+      ratePeriod: "month",
+      locale: "fr"
+    });
+    const provCsvText = provCsv.buffer.toString("utf8");
+    expect(provCsvText).toContain("Statut d'achat");
+    expect(provCsvText).toContain("Achetée / Commandée (Prévis.)");
   });
 });

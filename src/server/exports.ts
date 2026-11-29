@@ -27,6 +27,7 @@ import {
   getEntryCategoryLabel,
   getEntryStatusLabel,
   getRatePeriodLabel,
+  getRequestStatusLabel,
   getSeasonStatusLabel,
   normalizeLocale,
   type Locale
@@ -268,7 +269,13 @@ function getSectionTabularData(
           [
             exp.summary.rowProvisionalSpendings,
             formatCentsPlain(analytics.provisionalSpendingsCents),
-            exp.summary.rowActiveOrdersCount(analytics.counts.activeOrders)
+            exp.summary.rowActiveOrdersBreakdown(
+              analytics.counts.activeOrders,
+              analytics.counts.approvedToBuy,
+              formatPdfEur(analytics.provisionalToBuyCents, locale),
+              analytics.counts.boughtOrders,
+              formatPdfEur(analytics.provisionalOrderedCents, locale)
+            )
           ],
           [
             exp.summary.rowNetPeriodResult,
@@ -388,25 +395,35 @@ function getSectionTabularData(
         tabName: exp.provisionalSpendings.tabName,
         description: exp.provisionalSpendings.sectionDesc,
         headers: [...exp.provisionalSpendings.headers],
-        eurCols: [6, 7, 8, 9],
-        sumCols: [6, 7, 8, 9],
-        totalLabelCol: 4,
-        rightAlignCols: [6, 7, 8, 9],
-        pdfWeights: [58, 56, 84, 122, 84, 50, 46, 46, 58, 58, 58, 58],
-        rows: provisionalSpendings.map(o => [
-          o.requestCode,
-          getDepartmentLabel(locale, o.department),
-          o.carSystem ? formatCarSystemDisplay(o.carSystem, locale) : "—",
-          o.title,
-          o.chosenOptionLabel,
-          formatCentsPlain(o.basePriceCents),
-          formatCentsPlain(o.shippingCents),
-          formatCentsPlain(o.importFeeCents),
-          formatCentsPlain(o.provisionalTotalCents),
-          o.orderedAt.slice(0, 10),
-          o.creatorName,
-          o.orderedByName
-        ])
+        eurCols: [7, 8, 9, 10],
+        sumCols: [7, 8, 9, 10],
+        totalLabelCol: 5,
+        rightAlignCols: [7, 8, 9, 10],
+        pdfWeights: [54, 72, 52, 74, 106, 74, 46, 42, 42, 54, 54, 54, 54],
+        rows: provisionalSpendings.map(o => {
+          const itemStatus = o.status ?? "order";
+          const purchaseDate =
+            o.actualOrderedAt
+              ? o.actualOrderedAt.slice(0, 10)
+              : itemStatus === "approved_to_buy"
+                ? "—"
+                : o.orderedAt.slice(0, 10);
+          return [
+            o.requestCode,
+            getRequestStatusLabel(locale, itemStatus),
+            getDepartmentLabel(locale, o.department),
+            o.carSystem ? formatCarSystemDisplay(o.carSystem, locale) : "—",
+            o.title,
+            o.chosenOptionLabel,
+            formatCentsPlain(o.basePriceCents),
+            formatCentsPlain(o.shippingCents),
+            formatCentsPlain(o.importFeeCents),
+            formatCentsPlain(o.provisionalTotalCents),
+            purchaseDate,
+            o.creatorName,
+            o.orderedByName ?? "—"
+          ];
+        })
       };
 
     case "provisional_entries":

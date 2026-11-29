@@ -29,6 +29,7 @@ export default function RequestsListPage() {
       { value: "pending_review", label: f.pending_review },
       { value: "counter_proposed", label: f.counter_proposed },
       { value: "option_selection", label: f.option_selection },
+      { value: "approved_to_buy", label: f.approved_to_buy },
       { value: "order", label: f.order },
       { value: "spending", label: f.spending },
       { value: "archived", label: f.archived }
