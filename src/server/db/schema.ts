@@ -9,6 +9,7 @@ import {
   uuid
 } from "drizzle-orm/pg-core";
 import type {
+  ApiScope,
   DepartmentId,
   EntryCategory,
   EntryStatus,
@@ -221,5 +222,23 @@ export const auditLogs = pgTable("audit_logs", {
   targetCode: text("target_code"),
   summary: text("summary").notNull(),
   detailsJson: jsonb("details_json").$type<Record<string, unknown> | null>(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+});
+
+export const apiKeys = pgTable("api_keys", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  keyPrefix: text("key_prefix").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  actorUserId: uuid("actor_user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  scopes: jsonb("scopes").$type<ApiScope[]>().notNull(),
+  createdById: uuid("created_by_id")
+    .notNull()
+    .references(() => users.id),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 });

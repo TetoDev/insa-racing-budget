@@ -3,24 +3,29 @@ import { createAsync, useSubmission } from "@solidjs/router";
 import {
   AlertTriangle,
   Archive,
+  Ban,
   CalendarPlus,
+  Copy,
+  KeyRound,
   MailCheck,
   ShieldAlert,
   UserPlus
 } from "lucide-solid";
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createSignal, onMount } from "solid-js";
 import { useApp, useI18n } from "~/components/AppContext";
 import { RoleBadge, UserAvatar } from "~/components/Badges";
-import { ASSIGNABLE_ROLES } from "~/lib/constants";
-import { formatDate, formatEur } from "~/lib/format";
-import { getRoleLabel, getSeasonStatusLabel, getUserStatusLabel } from "~/lib/i18n";
+import { API_SCOPES, ASSIGNABLE_ROLES, type ApiScope } from "~/lib/constants";
+import { formatDate, formatDateTime, formatEur } from "~/lib/format";
+import { getApiScopeLabel, getRoleLabel, getSeasonStatusLabel, getUserStatusLabel } from "~/lib/i18n";
 import { canManageUsersAndSeasons } from "~/lib/permissions";
 import {
   archiveSeasonAction,
+  createApiKeyAction,
   createSeasonAction,
   inviteUserAction,
   queryAdminPanelData,
   resendInviteAction,
+  revokeApiKeyAction,
   revokeInviteAction,
   toggleUserStatusAction,
   updateUserRoleAction
@@ -35,6 +40,15 @@ export default function AdminPage() {
   const resendSub = useSubmission(resendInviteAction);
   const seasonSub = useSubmission(createSeasonAction);
   const archiveSub = useSubmission(archiveSeasonAction);
+  const createKeySub = useSubmission(createApiKeyAction);
+  const revokeKeySub = useSubmission(revokeApiKeyAction);
+
+  const [originUrl, setOriginUrl] = createSignal("https://app.insa-racing.fr");
+  onMount(() => {
+    if (typeof window !== "undefined" && window.location.origin) {
+      setOriginUrl(window.location.origin);
+    }
+  });
 
   const [inviteEmail, setInviteEmail] = createSignal("");
   const [inviteTitle, setInviteTitle] = createSignal("");
@@ -44,6 +58,42 @@ export default function AdminPage() {
   const [seasonDeadline, setSeasonDeadline] = createSignal("");
   const [seasonOpening, setSeasonOpening] = createSignal("0.00");
   const [archiveCurrent, setArchiveCurrent] = createSignal(true);
+  const [apiKeyName, setApiKeyName] = createSignal("");
+  const [apiKeyActorId, setApiKeyActorId] = createSignal("");
+  const [apiKeyExpiry, setApiKeyExpiry] = createSignal("");
+  const [apiKeyScopes, setApiKeyScopes] = createSignal<ApiScope[]>([
+    "read",
+    "write_requests",
+    "approve",
+    "manage_entries"
+  ]);
+
+  const toggleScope = (scope: ApiScope) => {
+    setApiKeyScopes(prev =>
+      prev.includes(scope) ? prev.filter(s => s !== scope) : [...prev, scope]
+    );
+  };
+
+  const copyWithFeedback = (text: string, btn: HTMLButtonElement) => {
+    const original = btn.dataset.label || btn.textContent || "";
+    btn.dataset.label = original;
+    navigator.clipboard?.writeText(text).catch(() => {});
+    btn.textContent = t().common.copied;
+    setTimeout(() => {
+      btn.textContent = original;
+    }, 1500);
+  };
+
+  const createdKeyResult = () => {
+    const r = createKeySub.result;
+    if (r && !(r instanceof Error) && "rawKey" in r) {
+      return r as {
+        rawKey: string;
+        apiKey: { name: string; keyPrefix: string };
+      };
+    }
+    return null;
+  };
 
   const inviteResult = () => {
     const r = inviteSub.result;
@@ -512,6 +562,325 @@ export default function AdminPage() {
                       </div>
                     )}
                   </For>
+                </div>
+              </div>
+
+              {/* Section C: API Keys & Mistral Connectors */}
+              <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs space-y-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <KeyRound class="h-5 w-5 text-red-600 dark:text-red-400" />
+                    <h2 class="text-lg font-bold text-slate-900 dark:text-slate-100">
+                      {t().admin.apiKeys.heading}
+                    </h2>
+                  </div>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                  {t().admin.apiKeys.subtitle}
+                </p>
+
+                {/* Endpoint reference URLs */}
+                <div class="grid sm:grid-cols-2 gap-3">
+                  <For
+                    each={[
+                      {
+                        label: t().admin.apiKeys.mcpUrlLabel,
+                        url: `${originUrl()}/api/mcp`
+                      },
+                      {
+                        label: t().admin.apiKeys.openApiUrlLabel,
+                        url: `${originUrl()}/api/v1/openapi.json`
+                      }
+                    ]}
+                  >
+                    {endpoint => (
+                      <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/70 px-3 py-2.5 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                          <div class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                            {endpoint.label}
+                          </div>
+                          <div class="font-mono text-xs text-slate-800 dark:text-slate-200 truncate">
+                            {endpoint.url}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={e => copyWithFeedback(endpoint.url, e.currentTarget)}
+                          class="shrink-0 inline-flex items-center gap-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          <Copy class="h-3 w-3" />
+                          {t().common.copy}
+                        </button>
+                      </div>
+                    )}
+                  </For>
+                </div>
+
+                <form
+                  action={createApiKeyAction}
+                  method="post"
+                  onSubmit={() =>
+                    setTimeout(() => {
+                      setApiKeyName("");
+                    }, 100)
+                  }
+                  class="space-y-4 border-t border-slate-100 dark:border-slate-800 pt-4"
+                >
+                  <div class="grid sm:grid-cols-3 gap-3 items-end">
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        {t().admin.apiKeys.keyNameLabel}
+                      </label>
+                      <input
+                        type="text"
+                        name="name"
+                        required
+                        minLength={2}
+                        maxLength={80}
+                        value={apiKeyName()}
+                        onInput={e => setApiKeyName(e.currentTarget.value)}
+                        placeholder={t().admin.apiKeys.keyNamePlaceholder}
+                        class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-red-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        {t().admin.apiKeys.linkedMemberLabel}
+                      </label>
+                      <select
+                        name="actorUserId"
+                        value={apiKeyActorId() || app.user()?.id || ""}
+                        onChange={e => setApiKeyActorId(e.currentTarget.value)}
+                        class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-red-500 focus:outline-none"
+                      >
+                        <For each={panel().users.filter(u => u.status === "active")}>
+                          {u => (
+                            <option value={u.id}>
+                              {u.fullName} ({getRoleLabel(locale(), u.role)})
+                            </option>
+                          )}
+                        </For>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
+                        {t().admin.apiKeys.expiresInLabel}
+                      </label>
+                      <select
+                        name="expiresInDays"
+                        value={apiKeyExpiry()}
+                        onChange={e => setApiKeyExpiry(e.currentTarget.value)}
+                        class="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-red-500 focus:outline-none"
+                      >
+                        <option value="">{t().admin.apiKeys.neverExpiresOption}</option>
+                        <option value="30">{t().admin.apiKeys.daysOption(30)}</option>
+                        <option value="90">{t().admin.apiKeys.daysOption(90)}</option>
+                        <option value="365">{t().admin.apiKeys.daysOption(365)}</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-xs font-semibold text-slate-600 dark:text-slate-400">
+                        {t().admin.apiKeys.scopesLabel}
+                      </span>
+                      <div class="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setApiKeyScopes(["read"])}
+                          class="rounded border border-slate-200 dark:border-slate-700 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          {t().admin.apiKeys.presetReadOnlyBtn}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setApiKeyScopes(["read", "write_requests", "approve", "manage_entries"])
+                          }
+                          class="rounded border border-slate-200 dark:border-slate-700 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          {t().admin.apiKeys.presetStandardBtn}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setApiKeyScopes([...API_SCOPES])}
+                          class="rounded border border-red-200 dark:border-red-900/70 px-2 py-0.5 text-[11px] font-medium text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/50 cursor-pointer"
+                        >
+                          {t().admin.apiKeys.presetMasterBtn}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div class="grid sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                      <For each={API_SCOPES}>
+                        {scope => (
+                          <label class="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-2.5 py-2 text-xs text-slate-800 dark:text-slate-200 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              name="scopes"
+                              value={scope}
+                              checked={apiKeyScopes().includes(scope)}
+                              onChange={() => toggleScope(scope)}
+                              class="h-4 w-4 accent-red-600"
+                            />
+                            <span class="font-medium">{getApiScopeLabel(locale(), scope)}</span>
+                          </label>
+                        )}
+                      </For>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center justify-between gap-3">
+                    <Show when={createKeySub.result instanceof Error}>
+                      <span class="text-xs text-red-600 dark:text-red-400">
+                        {(createKeySub.result as Error).message}
+                      </span>
+                    </Show>
+                    <button
+                      type="submit"
+                      disabled={createKeySub.pending}
+                      class="ml-auto rounded-lg bg-red-600 px-5 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      {createKeySub.pending
+                        ? t().admin.apiKeys.creatingKeyBtn
+                        : t().admin.apiKeys.createKeyBtn}
+                    </button>
+                  </div>
+                </form>
+
+                <Show when={createdKeyResult()}>
+                  {res => (
+                    <div class="rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 p-4 text-xs text-emerald-950 dark:text-emerald-100 space-y-2">
+                      <div class="font-bold text-sm">
+                        {t().admin.apiKeys.createdBannerTitle(res().apiKey.name)}
+                      </div>
+                      <p class="text-emerald-800 dark:text-emerald-200">
+                        {t().admin.apiKeys.createdBannerWarning}
+                      </p>
+                      <div class="flex items-center justify-between gap-2 font-mono break-all bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-900/70 rounded-lg p-2.5 text-xs text-slate-900 dark:text-slate-100">
+                        <span>{res().rawKey}</span>
+                        <button
+                          type="button"
+                          onClick={e => copyWithFeedback(res().rawKey, e.currentTarget)}
+                          class="shrink-0 rounded border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 font-sans text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 cursor-pointer"
+                        >
+                          {t().common.copy}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </Show>
+
+                <Show when={revokeKeySub.result instanceof Error}>
+                  <p class="text-xs text-red-600 dark:text-red-400">
+                    {(revokeKeySub.result as Error).message}
+                  </p>
+                </Show>
+
+                <div class="overflow-x-auto border-t border-slate-100 dark:border-slate-800 pt-4">
+                  <Show
+                    when={panel().apiKeys.length > 0}
+                    fallback={
+                      <p class="text-xs text-slate-400 dark:text-slate-500 text-center py-4">
+                        {t().admin.apiKeys.emptyMsg}
+                      </p>
+                    }
+                  >
+                    <table class="w-full text-left text-xs">
+                      <thead class="bg-slate-50 dark:bg-slate-800/70 text-[11px] font-semibold uppercase text-slate-500 dark:text-slate-400">
+                        <tr>
+                          <th class="px-3 py-2">{t().admin.apiKeys.colName}</th>
+                          <th class="px-3 py-2">{t().admin.apiKeys.colPrefix}</th>
+                          <th class="px-3 py-2">{t().admin.apiKeys.colLinkedActor}</th>
+                          <th class="px-3 py-2">{t().admin.apiKeys.colScopes}</th>
+                          <th class="px-3 py-2">{t().admin.apiKeys.colUsage}</th>
+                          <th class="px-3 py-2">{t().admin.apiKeys.colStatus}</th>
+                          <th class="px-3 py-2 text-right">{t().admin.apiKeys.colActions}</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                        <For each={panel().apiKeys}>
+                          {k => {
+                            const isExpired =
+                              !k.revokedAt &&
+                              k.expiresAt !== null &&
+                              new Date(k.expiresAt).getTime() <= Date.now();
+                            const isActive = !k.revokedAt && !isExpired;
+                            return (
+                              <tr>
+                                <td class="px-3 py-2.5 font-semibold text-slate-900 dark:text-slate-100">
+                                  {k.name}
+                                </td>
+                                <td class="px-3 py-2.5 font-mono text-slate-600 dark:text-slate-400">
+                                  {k.keyPrefix}…
+                                </td>
+                                <td class="px-3 py-2.5 text-slate-700 dark:text-slate-300">
+                                  {k.actorName} ({getRoleLabel(locale(), k.actorRole)})
+                                </td>
+                                <td class="px-3 py-2.5">
+                                  <div class="flex flex-wrap gap-1">
+                                    <For each={k.scopes}>
+                                      {scope => (
+                                        <span class="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300">
+                                          {scope}
+                                        </span>
+                                      )}
+                                    </For>
+                                  </div>
+                                </td>
+                                <td class="px-3 py-2.5 text-slate-500 dark:text-slate-400">
+                                  <div>
+                                    {k.lastUsedAt
+                                      ? formatDateTime(k.lastUsedAt, locale())
+                                      : t().admin.apiKeys.neverUsed}
+                                  </div>
+                                  <Show when={k.expiresAt}>
+                                    <div class="text-[11px]">
+                                      {t().admin.apiKeys.expiresPrefix}{" "}
+                                      {formatDate(k.expiresAt!, locale())}
+                                    </div>
+                                  </Show>
+                                </td>
+                                <td class="px-3 py-2.5">
+                                  <span
+                                    class={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                      isActive
+                                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                        : isExpired
+                                          ? "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+                                          : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                                    }`}
+                                  >
+                                    {isActive
+                                      ? t().admin.apiKeys.statusActive
+                                      : isExpired
+                                        ? t().admin.apiKeys.statusExpired
+                                        : t().admin.apiKeys.statusRevoked}
+                                  </span>
+                                </td>
+                                <td class="px-3 py-2.5 text-right">
+                                  <Show when={!k.revokedAt}>
+                                    <form action={revokeApiKeyAction} method="post">
+                                      <input type="hidden" name="apiKeyId" value={k.id} />
+                                      <button
+                                        type="submit"
+                                        disabled={revokeKeySub.pending}
+                                        class="inline-flex items-center gap-1 rounded border border-rose-200 dark:border-rose-800/80 px-2.5 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 cursor-pointer"
+                                      >
+                                        <Ban class="h-3 w-3" />
+                                        {t().admin.apiKeys.revokeKeyBtn}
+                                      </button>
+                                    </form>
+                                  </Show>
+                                </td>
+                              </tr>
+                            );
+                          }}
+                        </For>
+                      </tbody>
+                    </table>
+                  </Show>
                 </div>
               </div>
             </div>

@@ -28,6 +28,11 @@ import {
   setUserStatusByMaster,
   updateUserRoleByMaster
 } from "./admin";
+import {
+  createApiKeyByMaster,
+  listApiKeysForAdmin,
+  revokeApiKeyByMaster
+} from "./api-keys";
 import { listAuditLogs } from "./audit";
 import {
   authenticateWithPassword,
@@ -243,13 +248,17 @@ export const queryAuditLogs = query(
 
 export const queryAdminPanelData = query(async () => {
   "use server";
-  await requireMaster();
-  const [users, seasons] = await Promise.all([listAllUsersForAdmin(), listAllSeasons()]);
+  const master = await requireMaster();
+  const [users, seasons, apiKeys] = await Promise.all([
+    listAllUsersForAdmin(),
+    listAllSeasons(),
+    listApiKeysForAdmin(master)
+  ]);
   const activeSeason = seasons.find(s => s.status === "active");
   const activeUnresolved = activeSeason
     ? await getSeasonUnresolvedSummary(activeSeason.id)
     : null;
-  return { users, seasons, activeUnresolved };
+  return { users, seasons, activeUnresolved, apiKeys };
 }, "admin-panel");
 
 export const queryMasterUsers = query(async () => {
@@ -464,5 +473,38 @@ export const archiveSeasonAction = action(async (formData: FormData) => {
     return { ok: true };
   } catch (err) {
     return err instanceof Error ? err : new Error("Failed to archive season.");
+  }
+});
+
+export const createApiKeyAction = action(async (formData: FormData) => {
+  "use server";
+  const master = await requireMaster();
+  const name = String(formData.get("name") ?? "");
+  const actorUserId = String(formData.get("actorUserId") ?? "");
+  const scopes = formData.getAll("scopes").map(v => String(v));
+  const rawExpires = String(formData.get("expiresInDays") ?? "").trim();
+  const expiresInDays = rawExpires ? Number(rawExpires) : null;
+  try {
+    const created = await createApiKeyByMaster(master, {
+      name,
+      actorUserId,
+      scopes,
+      expiresInDays
+    });
+    return { ok: true as const, ...created };
+  } catch (err) {
+    return err instanceof Error ? err : new Error("Failed to create API key.");
+  }
+});
+
+export const revokeApiKeyAction = action(async (formData: FormData) => {
+  "use server";
+  const master = await requireMaster();
+  const apiKeyId = String(formData.get("apiKeyId") ?? "");
+  try {
+    await revokeApiKeyByMaster(master, apiKeyId);
+    return { ok: true as const };
+  } catch (err) {
+    return err instanceof Error ? err : new Error("Failed to revoke API key.");
   }
 });

@@ -15,7 +15,9 @@ import { attachments, authTokens, users } from "./db/schema";
 import { getEnv } from "./env";
 import { sendPasswordResetEmail } from "./mailer";
 import { deleteStoredFileQuietly, saveUploadedFile } from "./storage";
+import { toPublicUser } from "./user-utils";
 
+export { toPublicUser };
 export type { PublicUser };
 
 interface SessionPayload {
@@ -37,19 +39,6 @@ export function getAppSession() {
       maxAge: 60 * 60 * 24 * 14
     }
   });
-}
-
-export function toPublicUser(row: typeof users.$inferSelect): PublicUser {
-  return {
-    id: row.id,
-    email: row.email,
-    fullName: row.fullName,
-    title: row.title,
-    role: row.role,
-    status: row.status,
-    avatarAttachmentId: row.avatarAttachmentId ?? null,
-    isEnvMaster: row.isEnvMaster
-  };
 }
 
 export async function getCurrentUser(): Promise<PublicUser | null> {

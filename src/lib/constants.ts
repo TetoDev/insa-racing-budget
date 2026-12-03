@@ -141,3 +141,21 @@ export interface PublicUser {
   avatarAttachmentId: string | null;
   isEnvMaster: boolean;
 }
+
+export const API_SCOPES = [
+  "read",
+  "write_requests",
+  "approve",
+  "manage_entries",
+  "master"
+] as const;
+
+export type ApiScope = (typeof API_SCOPES)[number];
+
+export const API_SCOPE_LABELS: Record<ApiScope, string> = {
+  read: "Read Data (Requests, Budget, Entries, Logs)",
+  write_requests: "Create & Edit Requests",
+  approve: "Review, Approve & Manage Orders",
+  manage_entries: "Add & Manage Entries / Budgets",
+  master: "Master Override & Permanent Delete"
+};

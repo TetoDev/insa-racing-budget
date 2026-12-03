@@ -211,6 +211,23 @@ async function runBootstrap(): Promise<void> {
       );
 
       CREATE INDEX IF NOT EXISTS idx_audit_season_created ON audit_logs(season_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS api_keys (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        name text NOT NULL,
+        key_prefix text NOT NULL,
+        token_hash text NOT NULL UNIQUE,
+        actor_user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        scopes jsonb NOT NULL,
+        created_by_id uuid NOT NULL REFERENCES users(id),
+        expires_at timestamptz,
+        last_used_at timestamptz,
+        revoked_at timestamptz,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON api_keys(token_hash);
+      CREATE INDEX IF NOT EXISTS idx_api_keys_actor ON api_keys(actor_user_id);
     `);
 
     const env = getEnv();

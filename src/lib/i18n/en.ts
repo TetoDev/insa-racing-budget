@@ -1,4 +1,5 @@
 import type {
+  ApiScope,
   BudgetSectionId,
   DepartmentId,
   EntryCategory,
@@ -117,6 +118,13 @@ export const en = {
       active: "Active",
       suspended: "Suspended"
     } satisfies Record<UserStatus, string>,
+    apiScopes: {
+      read: "Read Data",
+      write_requests: "Create & Edit Requests",
+      approve: "Review, Approve & Orders",
+      manage_entries: "Entries & Budgets",
+      master: "Master Override & Delete"
+    } satisfies Record<ApiScope, string>,
     seasonStatuses: {
       active: "Active",
       archived: "Archived"
@@ -238,7 +246,9 @@ export const en = {
       password_reset: "password_reset",
       profile_updated: "profile_updated",
       season_created: "season_created",
-      season_archived: "season_archived"
+      season_archived: "season_archived",
+      api_key_created: "api_key_created",
+      api_key_revoked: "api_key_revoked"
     } as Record<string, string>,
     unspecifiedSubsystem: "Unspecified Subsystem"
   },
@@ -1098,7 +1108,44 @@ export const en = {
     creatingBtn: "Creating...",
     createSeasonBtn: "Create Season Budget",
     openingBalancePrefix: "Opening balance:",
-    archiveSeasonBtn: "Archive Season"
+    archiveSeasonBtn: "Archive Season",
+    apiKeys: {
+      heading: "API & Mistral AI Connectors (MCP / REST)",
+      subtitle:
+        "Generate scoped Bearer API keys for Mistral Le Chat Custom Connectors (Streamable HTTP MCP) or REST / OpenAPI 3.1 agents. Keys act as the linked member with both token-scope and role checks.",
+      mcpUrlLabel: "Mistral Le Chat MCP URL",
+      openApiUrlLabel: "OpenAPI 3.1 Spec URL",
+      keyNameLabel: "Connector / Key Name",
+      keyNamePlaceholder: "e.g. Mistral Le Chat Connector",
+      linkedMemberLabel: "Linked Member (Audit Actor)",
+      expiresInLabel: "Expiration",
+      neverExpiresOption: "No expiration (until revoked)",
+      daysOption: (days: number) => `${days} days`,
+      scopesLabel: "Permissions / Scopes",
+      presetReadOnlyBtn: "Read-Only",
+      presetStandardBtn: "Standard Read + Write + Approve",
+      presetMasterBtn: "Full Master Access",
+      createKeyBtn: "Generate API Key",
+      creatingKeyBtn: "Generating Key...",
+      createdBannerTitle: (name: string) => `API key created for "${name}"`,
+      createdBannerWarning:
+        "Copy and store this Bearer token now — for security, the raw secret is hashed in the database and cannot be displayed again.",
+      bearerHeaderPrefix: "Authorization: Bearer",
+      colName: "Key Name",
+      colPrefix: "Prefix",
+      colLinkedActor: "Linked Member",
+      colScopes: "Scopes",
+      colUsage: "Last Used / Expiry",
+      colStatus: "Status",
+      colActions: "Actions",
+      statusActive: "Active",
+      statusRevoked: "Revoked",
+      statusExpired: "Expired",
+      neverUsed: "Never used",
+      expiresPrefix: "Expires:",
+      revokeKeyBtn: "Revoke Key",
+      emptyMsg: "No API keys created yet."
+    }
   },
   exportReport: {
     pdfTitle: "INSA Racing — Financial & Budget Report",

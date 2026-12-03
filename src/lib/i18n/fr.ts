@@ -105,6 +105,13 @@ export const fr: TranslationDict = {
       active: "Actif",
       suspended: "Suspendu"
     },
+    apiScopes: {
+      read: "Lecture des données",
+      write_requests: "Créer & modifier demandes",
+      approve: "Valider & gérer commandes",
+      manage_entries: "Entrées & enveloppes budget",
+      master: "Contrôle Master & suppression"
+    },
     seasonStatuses: {
       active: "Active",
       archived: "Archivée"
@@ -226,7 +233,9 @@ export const fr: TranslationDict = {
       password_reset: "Mot de passe réinit.",
       profile_updated: "Profil mis à jour",
       season_created: "Saison créée",
-      season_archived: "Saison archivée"
+      season_archived: "Saison archivée",
+      api_key_created: "Clé API créée",
+      api_key_revoked: "Clé API révoquée"
     },
     unspecifiedSubsystem: "Sous-système non spécifié"
   },
@@ -1087,7 +1096,44 @@ export const fr: TranslationDict = {
     creatingBtn: "Création...",
     createSeasonBtn: "Créer le budget de saison",
     openingBalancePrefix: "Solde initial :",
-    archiveSeasonBtn: "Archiver la saison"
+    archiveSeasonBtn: "Archiver la saison",
+    apiKeys: {
+      heading: "API & Connecteurs Mistral AI (MCP / REST)",
+      subtitle:
+        "Générez des clés Bearer cloisonnées pour les Connecteurs personnalisés Mistral Le Chat (MCP Streamable HTTP) ou les agents REST / OpenAPI 3.1. Chaque action est journalisée au nom du membre lié.",
+      mcpUrlLabel: "URL MCP Mistral Le Chat",
+      openApiUrlLabel: "URL Spécification OpenAPI 3.1",
+      keyNameLabel: "Nom de la clé / du connecteur",
+      keyNamePlaceholder: "ex. Connecteur Mistral Le Chat",
+      linkedMemberLabel: "Membre lié (Acteur d'audit)",
+      expiresInLabel: "Expiration",
+      neverExpiresOption: "Sans expiration (jusqu'à révocation)",
+      daysOption: (days: number) => `${days} jours`,
+      scopesLabel: "Permissions / Portées",
+      presetReadOnlyBtn: "Lecture seule",
+      presetStandardBtn: "Standard (Lecture + Demandes + Validation)",
+      presetMasterBtn: "Accès Master complet",
+      createKeyBtn: "Générer la clé API",
+      creatingKeyBtn: "Génération...",
+      createdBannerTitle: (name: string) => `Clé API créée pour « ${name} »`,
+      createdBannerWarning:
+        "Copiez ce jeton Bearer dès maintenant : le secret est haché en base et ne pourra plus jamais être affiché.",
+      bearerHeaderPrefix: "Authorization: Bearer",
+      colName: "Nom",
+      colPrefix: "Préfixe",
+      colLinkedActor: "Membre lié",
+      colScopes: "Portées",
+      colUsage: "Dernier appel / Expiration",
+      colStatus: "Statut",
+      colActions: "Actions",
+      statusActive: "Active",
+      statusRevoked: "Révoquée",
+      statusExpired: "Expirée",
+      neverUsed: "Jamais utilisée",
+      expiresPrefix: "Expire le :",
+      revokeKeyBtn: "Révoquer",
+      emptyMsg: "Aucune clé API créée pour le moment."
+    }
   },
   exportReport: {
     pdfTitle: "INSA Racing — Rapport Financier & Budgétaire",

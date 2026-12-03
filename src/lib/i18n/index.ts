@@ -1,4 +1,5 @@
 import type {
+  ApiScope,
   BudgetSectionId,
   DepartmentId,
   EntryCategory,
@@ -73,6 +74,10 @@ export function getRoleLabel(locale: Locale, role: UserRole): string {
 
 export function getUserStatusLabel(locale: Locale, status: UserStatus): string {
   return getDictionary(locale).domain.userStatuses[status] ?? status;
+}
+
+export function getApiScopeLabel(locale: Locale, scope: ApiScope): string {
+  return getDictionary(locale).domain.apiScopes[scope] ?? scope;
 }
 
 export function getSeasonStatusLabel(locale: Locale, status: SeasonStatus): string {
